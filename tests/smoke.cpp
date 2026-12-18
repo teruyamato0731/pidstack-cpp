@@ -1,6 +1,5 @@
-#include <pidstack/pidstack.hpp>
-
 #include <concepts>
+#include <pidstack/pidstack.hpp>
 #include <type_traits>
 
 namespace pidstack {
