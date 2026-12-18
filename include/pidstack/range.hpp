@@ -26,7 +26,8 @@ struct Range {
   // Both operands must be valid. Disjoint intervals collapse to the
   // nearest endpoint of this amplitude interval.
   [[nodiscard]] constexpr Range constrain(Range other) const noexcept {
-    return {clamp(other.lower), clamp(other.upper)};
+    return {std::clamp(other.lower, lower, upper),
+            std::clamp(other.upper, lower, upper)};
   }
 };
 

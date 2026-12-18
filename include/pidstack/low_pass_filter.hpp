@@ -43,9 +43,13 @@ class LowPassFilter {
   T update(T x, T dt) noexcept {
     const T tau = config_.tau;
     if (tau == T{}) return value_ = x;
-    const T alpha =
-        dt >= tau ? T{1} / (T{1} + tau / dt) : (dt / tau) / (T{1} + dt / tau);
-    return value_ = std::lerp(value_, x, alpha);
+    // Compute the smaller weight directly to avoid rounding it away.
+    if (dt >= tau) {
+      const T ratio = tau / dt;
+      return value_ = std::lerp(x, value_, ratio / (T{1} + ratio));
+    }
+    const T ratio = dt / tau;
+    return value_ = std::lerp(value_, x, ratio / (T{1} + ratio));
   }
 
   template <class Rep, class Period>

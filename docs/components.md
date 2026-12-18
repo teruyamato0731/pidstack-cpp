@@ -33,7 +33,7 @@ endpoint, and `+infinity` only as an upper endpoint. The default range
 and finite value.
 
 `amplitude.constrain(other)` **is not set intersection**. It clamps both
-endpoints of `other` into `amplitude`. If the intervals overlap it produces
+endpoints of `other` into `amplitude`, including valid infinite endpoints. If the intervals overlap it produces
 their intersection. If they do not, it produces the nearer amplitude endpoint
 as a point interval. Both source intervals must be valid. This is the intended
 amplitude-priority behavior for subsequent controller integration.
@@ -43,7 +43,8 @@ amplitude-priority behavior for subsequent controller integration.
 `LowPassFilterConfig<T>{tau}` requires finite `tau >= 0` in seconds.
 Backward Euler computes `alpha = dt / (tau + dt)` and
 `y = (1 - alpha) * previous + alpha * input`. The implementation uses a
-scaled coefficient and `std::lerp` to reduce avoidable overflow and cancellation.
+scaled smaller coefficient and switches the argument order of `std::lerp` to
+reduce avoidable overflow and cancellation, including weights rounded to one.
 `tau=0` copies input directly into output state. `reset(y)` sets initial
 output and `configure` preserves it; a later positive `tau` does not resurrect
 an earlier state.
