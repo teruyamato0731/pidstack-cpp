@@ -206,8 +206,8 @@ TYPED_TEST(ComponentsTest, RateLimiterRejectedConfigurationPreservesState) {
   const T inf = std::numeric_limits<T>::infinity();
   const T nan = std::numeric_limits<T>::quiet_NaN();
   pidstack::RateLimiter<T> r({T{2}, T{1}});
-  for (C invalid : {C{inf, 3}, C{3, inf}, C{nan, 3}, C{3, nan}, C{-1, 3},
-                    C{3, -1}}) {
+  for (C invalid :
+       {C{inf, 3}, C{3, inf}, C{nan, 3}, C{3, nan}, C{-1, 3}, C{3, -1}}) {
     r.reset(T{3});
     ASSERT_EQ(r.update(T{10}, T{1}), T{5});
     EXPECT_FALSE(r.configure(invalid));
