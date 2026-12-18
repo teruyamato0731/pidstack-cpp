@@ -28,12 +28,13 @@ class RateLimiter {
       : config_(config) {}
 
   [[nodiscard]] static bool validate(config_type config) noexcept {
-    return std::isfinite(config.rise_rate) &&
-           std::isfinite(config.fall_rate) && config.rise_rate >= T{} &&
-           config.fall_rate >= T{};
+    return std::isfinite(config.rise_rate) && std::isfinite(config.fall_rate) &&
+           config.rise_rate >= T{} && config.fall_rate >= T{};
   }
 
-  [[nodiscard]] constexpr config_type config() const noexcept { return config_; }
+  [[nodiscard]] constexpr config_type config() const noexcept {
+    return config_;
+  }
 
   bool configure(config_type config) noexcept {
     if (!validate(config)) return false;
@@ -47,8 +48,7 @@ class RateLimiter {
   // Nonmutating query. Precondition: finite positive dt (seconds),
   // finite and representable rate products and interval endpoints.
   [[nodiscard]] constexpr Range<T> reachable(T dt) const noexcept {
-    return {value_ - config_.fall_rate * dt,
-            value_ + config_.rise_rate * dt};
+    return {value_ - config_.fall_rate * dt, value_ + config_.rise_rate * dt};
   }
 
   template <class Rep, class Period>

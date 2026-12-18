@@ -1,13 +1,13 @@
 #include <gtest/gtest.h>
 
-#include <pidstack/pidstack.hpp>
-
 #include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <limits>
 #include <random>
 #include <type_traits>
+
+#include <pidstack/pidstack.hpp>
 
 namespace {
 

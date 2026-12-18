@@ -25,7 +25,9 @@ class LowPassFilter {
     return std::isfinite(config.tau) && config.tau >= T{};
   }
 
-  [[nodiscard]] constexpr config_type config() const noexcept { return config_; }
+  [[nodiscard]] constexpr config_type config() const noexcept {
+    return config_;
+  }
 
   bool configure(config_type config) noexcept {
     if (!validate(config)) return false;
@@ -41,8 +43,8 @@ class LowPassFilter {
   T update(T x, T dt) noexcept {
     const T tau = config_.tau;
     if (tau == T{}) return value_ = x;
-    const T alpha = dt >= tau ? T{1} / (T{1} + tau / dt)
-                              : (dt / tau) / (T{1} + dt / tau);
+    const T alpha =
+        dt >= tau ? T{1} / (T{1} + tau / dt) : (dt / tau) / (T{1} + dt / tau);
     return value_ = std::lerp(value_, x, alpha);
   }
 

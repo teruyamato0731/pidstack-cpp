@@ -25,7 +25,9 @@ class Differentiator {
     return std::isfinite(config.tau) && config.tau >= T{};
   }
 
-  [[nodiscard]] constexpr config_type config() const noexcept { return config_; }
+  [[nodiscard]] constexpr config_type config() const noexcept {
+    return config_;
+  }
 
   bool configure(config_type config) noexcept {
     if (!validate(config)) return false;
@@ -51,9 +53,8 @@ class Differentiator {
       // Avoid forming delta/dt and tau+dt when both are unnecessary.
       const T scale = std::max(tau, dt);
       const T denominator = tau / scale + dt / scale;
-      derivative_ =
-          std::fma((tau / scale) / denominator, derivative_,
-                   (delta / denominator) / scale);
+      derivative_ = std::fma((tau / scale) / denominator, derivative_,
+                             (delta / denominator) / scale);
     }
     previous_ = x;
     return derivative_;
