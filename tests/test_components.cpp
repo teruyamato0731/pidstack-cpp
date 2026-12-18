@@ -4,10 +4,9 @@
 #include <chrono>
 #include <cmath>
 #include <limits>
+#include <pidstack/pidstack.hpp>
 #include <random>
 #include <type_traits>
-
-#include <pidstack/pidstack.hpp>
 
 namespace {
 
