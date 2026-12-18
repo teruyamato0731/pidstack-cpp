@@ -1,0 +1,10 @@
+[tasks.configure]
+run = 'cmake -S . -B "${PIDSTACK_BUILD_DIR:-build}" -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON'
+
+[tasks.build]
+depends = ["configure"]
+run = 'cmake --build "${PIDSTACK_BUILD_DIR:-build}" --parallel'
+
+[tasks.test]
+depends = ["build"]
+run = 'ctest --test-dir "${PIDSTACK_BUILD_DIR:-build}" --output-on-failure'
