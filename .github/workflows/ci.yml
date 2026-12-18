@@ -24,3 +24,29 @@ jobs:
       - uses: jdx/mise-action@v5
       - name: Build and test
         run: mise run test
+
+  format:
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: cpp-linter/cpp-linter-action@v2
+        id: linter
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          version: "22"
+          style: file
+          tidy-checks: "-*"
+          extensions: "cpp,hpp"
+          files-changed-only: false
+          format-review: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
+          passive-reviews: true
+          no-lgtm: true
+      - name: Fail on format errors
+        if: steps.linter.outputs.checks-failed > 0
+        run: exit 1
