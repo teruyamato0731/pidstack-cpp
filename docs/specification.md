@@ -1,6 +1,6 @@
-# Initial normative specification (P1)
+# Initial specification
 
-Status: reviewed P0 behavioral decisions; C++ type names, signatures, parameter ordering, and Builder details are **provisional** until implementation and review. This document describes intended P2/P3 functionality, **not currently available APIs**. Source of decisions: [P0-4e reviewed policy](https://app.notion.com/p/4392dea9e1f3816197b6f453a359af94). Superseded P0 drafts do not override that policy.
+This specification defines the intended behavior of the initial release. C++ type names, signatures, parameter ordering, and Builder details remain **provisional**. The functionality described below is planned and is **not yet available**.
 
 ## Scope and design
 
@@ -35,4 +35,3 @@ Status: reviewed P0 behavioral decisions; C++ type names, signatures, parameter 
 
 - Static P/PI/PD pruning, external derivative input and Back Calculation AW are candidates, **not** prerequisites. In particular there is no mandatory checked/abort execution path or forced derivative reset when `Kd = 0`.
 - General online trapezoidal/S-curve profiles, higher-order filters, gain scheduling, angle processing, disturbance estimation, runtime component switching, full arbitrary connection graphs, generic public custom-component contracts, cross-type state migration and Rust/Python/Wasm UI are deferred.
-- P1 includes **only** this specification and build/test infrastructure. P2-1 implements standalone components, P2-2 PID/AW, P3-1 Controller/Builder/FF, P3-2 diagnostics/examples; P4 validation and P5 release require separate approval.
