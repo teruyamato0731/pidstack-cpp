@@ -6,13 +6,17 @@ A C++20 header-only control library for embedded and robotics applications (unde
 
 ## Development
 
-Requires CMake 3.21+, a C++20 compiler and optionally [mise](https://mise.jdx.dev/).
+Requires CMake 3.21+, a C++20 compiler and optionally [mise](https://mise.jdx.dev/). Tests use GoogleTest 1.17.0 or newer; CMake fetches the pinned 1.17.0 release if a suitable system installation is unavailable. GoogleTest is not a library dependency.
 
 ```sh
 mise run test
+mise run format
+mise run format:check
 ```
 
-Or without mise:
+Formatting requires clang-format 22. CI checks formatting and can post suggested fixes on same-repository pull requests.
+
+Or build and test without mise:
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON

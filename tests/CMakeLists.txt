@@ -1,5 +1,29 @@
+find_package(GTest 1.17.0 QUIET)
+if(NOT GTest_FOUND)
+  include(FetchContent)
+  set(BUILD_GMOCK OFF)
+  set(INSTALL_GTEST OFF)
+  if(POLICY CMP0135)
+    cmake_policy(SET CMP0135 NEW)
+  endif()
+  FetchContent_Declare(
+    googletest
+    URL https://github.com/google/googletest/releases/download/v1.17.0/googletest-1.17.0.tar.gz
+    URL_HASH SHA256=65fab701d9829d38cb77c14acdc431d2108bfdbf8979e40eb8ae567edf10b27c)
+  FetchContent_MakeAvailable(googletest)
+endif()
+
+# Verify that the core can be consumed without exceptions or RTTI,
+# independently of the test framework's build configuration.
 add_executable(pidstack_smoke smoke.cpp)
 target_link_libraries(pidstack_smoke PRIVATE pidstack::pidstack)
 target_compile_options(pidstack_smoke PRIVATE
   $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Werror;-fno-exceptions;-fno-rtti>)
 add_test(NAME pidstack_smoke COMMAND pidstack_smoke)
+
+add_executable(pidstack_tests test_foundation.cpp)
+target_link_libraries(pidstack_tests PRIVATE pidstack::pidstack GTest::gtest_main)
+target_compile_options(pidstack_tests PRIVATE
+  $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Werror>)
+include(GoogleTest)
+gtest_discover_tests(pidstack_tests)

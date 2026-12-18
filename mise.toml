@@ -8,3 +8,9 @@ run = 'cmake --build "${PIDSTACK_BUILD_DIR:-build}" --parallel'
 [tasks.test]
 depends = ["build"]
 run = 'ctest --test-dir "${PIDSTACK_BUILD_DIR:-build}" --output-on-failure'
+
+[tasks.format]
+run = '''find include tests -type f \( -name '*.cpp' -o -name '*.hpp' \) -exec clang-format-22 -i {} +'''
+
+[tasks."format:check"]
+run = '''find include tests -type f \( -name '*.cpp' -o -name '*.hpp' \) -exec clang-format-22 --dry-run --Werror {} +'''
