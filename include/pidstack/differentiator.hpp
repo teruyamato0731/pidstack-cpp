@@ -6,6 +6,19 @@
 #include <concepts>
 
 namespace pidstack {
+namespace detail {
+
+template <std::floating_point T>
+T backward_euler_difference(T delta, T previous, T tau, T dt) noexcept {
+  if (tau == T{}) return delta / dt;
+  // Avoid forming delta/dt and tau+dt for the filtered case.
+  const T scale = std::max(tau, dt);
+  const T denominator = tau / scale + dt / scale;
+  return std::fma((tau / scale) / denominator, previous,
+                  (delta / denominator) / scale);
+}
+
+}  // namespace detail
 
 template <std::floating_point T>
 struct DifferentiatorConfig {
@@ -45,17 +58,8 @@ class Differentiator {
   // Precondition: finite x; finite positive dt (seconds); representable
   // input difference, intermediate terms and result.
   T update(T x, T dt) noexcept {
-    const T delta = x - previous_;
-    const T tau = config_.tau;
-    if (tau == T{}) {
-      derivative_ = delta / dt;
-    } else {
-      // Avoid forming delta/dt and tau+dt when both are unnecessary.
-      const T scale = std::max(tau, dt);
-      const T denominator = tau / scale + dt / scale;
-      derivative_ = std::fma((tau / scale) / denominator, derivative_,
-                             (delta / denominator) / scale);
-    }
+    derivative_ = detail::backward_euler_difference(x - previous_, derivative_,
+                                                    config_.tau, dt);
     previous_ = x;
     return derivative_;
   }
