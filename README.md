@@ -2,7 +2,7 @@
 
 A C++20 header-only control library for embedded and robotics applications (under development).
 
-**Status:** Standalone PID, range, filtering, differentiation, and rate limiting components are available. Integrated controllers are not implemented yet.
+**Status:** Standalone PID, range, filtering, differentiation, and rate limiting components are available. The initial [Controller](docs/controller.md) combines PID with output constraints.
 
 ## Development
 
