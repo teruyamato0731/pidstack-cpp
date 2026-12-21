@@ -14,5 +14,17 @@ static_assert(std::is_same_v<pidstack::smoke_type<double>::value_type, double>);
 
 int main() {
   constexpr bool cxx20 = (__cplusplus >= 202002L);
-  return cxx20 ? 0 : 1;
+  if (!cxx20) return 1;
+  pidstack::Range<double> amplitude{-1.0, 1.0};
+  pidstack::LowPassFilter<double> filter({1.0});
+  pidstack::Differentiator<double> derivative({1.0});
+  pidstack::RateLimiter<double> limiter({1.0, 1.0});
+  if (!amplitude.validate() || !filter.configure({1.0}) ||
+      !derivative.configure({1.0}) || !limiter.configure({1.0})) {
+    return 1;
+  }
+  const auto filtered = filter.update(1.0, 1.0);
+  const auto differentiated = derivative.update(filtered, 1.0);
+  const auto limited = limiter.update(differentiated, 1.0);
+  return limited == 0.25 ? 0 : 1;
 }

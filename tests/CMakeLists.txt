@@ -13,15 +13,14 @@ if(NOT GTest_FOUND)
   FetchContent_MakeAvailable(googletest)
 endif()
 
-# Verify that the core can be consumed without exceptions or RTTI,
-# independently of the test framework's build configuration.
+# Smoke test remains independent of GoogleTest and compiled without RTTI/exceptions.
 add_executable(pidstack_smoke smoke.cpp)
 target_link_libraries(pidstack_smoke PRIVATE pidstack::pidstack)
 target_compile_options(pidstack_smoke PRIVATE
   $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Werror;-fno-exceptions;-fno-rtti>)
 add_test(NAME pidstack_smoke COMMAND pidstack_smoke)
 
-add_executable(pidstack_tests test_foundation.cpp)
+add_executable(pidstack_tests test_foundation.cpp test_components.cpp)
 target_link_libraries(pidstack_tests PRIVATE pidstack::pidstack GTest::gtest_main)
 target_compile_options(pidstack_tests PRIVATE
   $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Werror>)

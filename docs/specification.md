@@ -1,6 +1,6 @@
 # Initial specification
 
-This specification defines the intended behavior of the initial release. C++ type names, signatures, parameter ordering, and Builder details remain **provisional**. The functionality described below is planned and is **not yet available**.
+This specification defines the intended behavior of the initial release. C++ type names, signatures, parameter ordering, and Builder details remain **provisional**. Basic components are implemented as described in the [component guide](components.md). PID and integrated controller functionality remain planned.
 
 ## Scope and design
 
