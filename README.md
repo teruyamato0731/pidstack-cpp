@@ -2,7 +2,7 @@
 
 A C++20 header-only control library for embedded and robotics applications (under development).
 
-**Status:** Standalone range, filtering, differentiation, and rate limiting components are available. PID and integrated controllers are not implemented yet.
+**Status:** Standalone PID, range, filtering, differentiation, and rate limiting components are available. Integrated controllers are not implemented yet.
 
 ## Development
 
@@ -24,7 +24,7 @@ cmake --build build --parallel
 ctest --test-dir build --output-on-failure
 ```
 
-CMake exposes the `pidstack::pidstack` INTERFACE target (C++20, include path propagation). The public header is `#include <pidstack/pidstack.hpp>`; see the [component guide](docs/components.md) for available APIs.
+CMake exposes the `pidstack::pidstack` INTERFACE target (C++20, include path propagation). The public header is `#include <pidstack/pidstack.hpp>`; see the [component guide](docs/components.md) for basic components or the [standalone PID guide](docs/pid.md) for setpoint weighting, retuning, and anti-windup.
 
 The [initial specification](docs/specification.md) describes the intended behavior and scope of the initial release; specific C++ APIs remain provisional.
 

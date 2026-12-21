@@ -26,5 +26,8 @@ int main() {
   const auto filtered = filter.update(1.0, 1.0);
   const auto differentiated = derivative.update(filtered, 1.0);
   const auto limited = limiter.update(differentiated, 1.0);
-  return limited == 0.25 ? 0 : 1;
+  pidstack::Pid<double, pidstack::AntiWindup::partial_integration> pid(
+      {.ki = 1.0});
+  const auto command = pid.update(2.0, 0.0, 1.0, amplitude);
+  return limited == 0.25 && command == 1.0 ? 0 : 1;
 }
