@@ -3,6 +3,7 @@
 #include <chrono>
 #include <concepts>
 #include <limits>
+#include <type_traits>
 
 #include "pidstack/controller.hpp"
 
@@ -97,15 +98,22 @@ TEST(Controller, RejectsInvalidConfigurationWithoutChangingAnyState) {
   EXPECT_DOUBLE_EQ(controller.update(0, 1), 3);
 }
 
-TEST(Controller, InfersOptionalSlewFromBulkConfigOrFluentBuilder) {
-  constexpr auto plain = ControllerConfig{.pid = PidConfig<double>{.kp = 2}};
+template <class Config>
+concept HasOutputRate = requires(Config config) { config.output_rate; };
+
+static_assert(std::is_aggregate_v<ControllerConfig<double>>);
+static_assert(std::is_aggregate_v<ControllerConfig<double, OutputRate::slew>>);
+static_assert(!HasOutputRate<ControllerConfig<double>>);
+static_assert(HasOutputRate<ControllerConfig<double, OutputRate::slew>>);
+
+TEST(Controller, BulkModeIsExplicitAndFluentBuilderSelectsSlew) {
+  constexpr ControllerConfig<double> plain{.pid = {.kp = 2}};
   static_assert(std::same_as<decltype(controller_builder(plain).build()),
                              Controller<double>>);
   constexpr auto limits = Range<double>{-1, 1};
   constexpr auto rates = RateLimiterConfig<double>{2, 3};
-  constexpr auto cfg = ControllerConfig{.pid = PidConfig<double>{.kp = 2},
-                                        .output_bounds = limits,
-                                        .output_rate = rates};
+  constexpr ControllerConfig<double, OutputRate::slew> cfg{
+      .pid = {.kp = 2}, .output_bounds = limits, .output_rate = rates};
   const auto bulk = controller_builder(cfg);
   const auto fluent = controller_builder<double>()
                           .with_pid({.kp = 2})

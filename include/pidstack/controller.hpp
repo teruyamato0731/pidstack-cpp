@@ -18,14 +18,20 @@ struct UnconstrainedOutputRate {};
 
 enum class OutputRate { none, slew };
 
-template <std::floating_point T,
-          class RateConfig = detail::UnconstrainedOutputRate>
-  requires(std::same_as<RateConfig, detail::UnconstrainedOutputRate> ||
-           std::same_as<RateConfig, RateLimiterConfig<T>>)
+template <std::floating_point T, OutputRate Rate = OutputRate::none>
+  requires(Rate == OutputRate::none || Rate == OutputRate::slew)
 struct ControllerConfig {
   PidConfig<T> pid{};
   Range<T> output_bounds{};
-  [[no_unique_address]] RateConfig output_rate{};
+};
+
+// Keep the two configuration shapes as aggregates. The unbounded-rate
+// configuration deliberately has no output_rate field.
+template <std::floating_point T>
+struct ControllerConfig<T, OutputRate::slew> {
+  PidConfig<T> pid{};
+  Range<T> output_bounds{};
+  RateLimiterConfig<T> output_rate{};
 };
 
 template <std::floating_point T, AntiWindup Aw = AntiWindup::none,
@@ -33,12 +39,9 @@ template <std::floating_point T, AntiWindup Aw = AntiWindup::none,
   requires(Rate == OutputRate::none || Rate == OutputRate::slew)
 class Controller {
   static constexpr bool has_output_slew = Rate == OutputRate::slew;
-  using OutputRateConfig =
-      std::conditional_t<has_output_slew, RateLimiterConfig<T>,
-                         detail::UnconstrainedOutputRate>;
 
  public:
-  using config_type = ControllerConfig<T, OutputRateConfig>;
+  using config_type = ControllerConfig<T, Rate>;
 
   // Precondition: validate(config) is true.
   explicit constexpr Controller(config_type config = {}) noexcept
@@ -121,10 +124,10 @@ class Controller {
   T target_{};
 };
 
-template <std::floating_point T, class RateConfig>
+template <std::floating_point T, OutputRate Rate>
 class ControllerBuilder {
  public:
-  using config_type = ControllerConfig<T, RateConfig>;
+  using config_type = ControllerConfig<T, Rate>;
 
   explicit constexpr ControllerBuilder(config_type config) noexcept
       : config_(config) {}
@@ -145,7 +148,7 @@ class ControllerBuilder {
 
   [[nodiscard]] constexpr auto with_output_rate(
       RateLimiterConfig<T> rate) const noexcept {
-    return ControllerBuilder<T, RateLimiterConfig<T>>(
+    return ControllerBuilder<T, OutputRate::slew>(
         {config_.pid, config_.output_bounds, rate});
   }
 
@@ -161,25 +164,21 @@ class ControllerBuilder {
   }
 
  private:
-  static constexpr OutputRate mode =
-      std::same_as<RateConfig, RateLimiterConfig<T>> ? OutputRate::slew
-                                                     : OutputRate::none;
-
   template <AntiWindup Aw>
-  using controller_type = Controller<T, Aw, mode>;
+  using controller_type = Controller<T, Aw, Rate>;
 
   config_type config_;
 };
 
 template <std::floating_point T>
 [[nodiscard]] constexpr auto controller_builder() noexcept {
-  return ControllerBuilder{ControllerConfig<T>{}};
+  return ControllerBuilder<T, OutputRate::none>{ControllerConfig<T>{}};
 }
 
-template <std::floating_point T, class RateConfig>
+template <std::floating_point T, OutputRate Rate>
 [[nodiscard]] constexpr auto controller_builder(
-    ControllerConfig<T, RateConfig> config) noexcept {
-  return ControllerBuilder{config};
+    ControllerConfig<T, Rate> config) noexcept {
+  return ControllerBuilder<T, Rate>{config};
 }
 
 }  // namespace pidstack

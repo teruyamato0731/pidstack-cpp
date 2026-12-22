@@ -5,19 +5,20 @@ standalone PID with amplitude limits and (optionally) output slew. The
 built-in rate modes are `OutputRate::none` and `OutputRate::slew`. Reference
 slew, measurement filtering, and feedforward are not implemented here.
 
-Use either a bulk configuration or a fluent builder. Supplying a
-`RateLimiterConfig` selects the slew mode at compile time; omitting it selects
-`none`. There is no separate enable flag and no user-defined slew-policy
-contract.
+Use either a bulk configuration or a fluent builder. Bulk configuration
+specifies the mode in `ControllerConfig<T, OutputRate>`; the default
+`ControllerConfig<T>` has no `output_rate` member. In the fluent builder,
+`with_output_rate` selects the slew mode at compile time. There is no separate
+enable flag and no user-defined slew-policy contract.
 
 ```cpp
 #include <pidstack/controller.hpp>
 
 using namespace pidstack;
-constexpr auto config = ControllerConfig{
-    .pid = PidConfig<double>{.kp = 2.0, .ki = 0.5},
-    .output_bounds = Range<double>{-1.0, 1.0},
-    .output_rate = RateLimiterConfig<double>{.rise_rate = 2.0, .fall_rate = 3.0},
+constexpr ControllerConfig<double, OutputRate::slew> config{
+    .pid = {.kp = 2.0, .ki = 0.5},
+    .output_bounds = {-1.0, 1.0},
+    .output_rate = {.rise_rate = 2.0, .fall_rate = 3.0},
 };
 auto controller =
     controller_builder(config).build<AntiWindup::partial_integration>();
@@ -35,8 +36,10 @@ auto controller = controller_builder<double>()
                       .build<AntiWindup::partial_integration>();
 ```
 
-Bounds default to unbounded. Explicitly requested slew rates are in output
-units per second; zero forbids motion in that direction. If the amplitude
+With no slew limit, `ControllerConfig<double>{.pid = {.kp = 2.0}}` is enough.
+Bounds default to unbounded. In slew mode, rates are in output units per
+second; zero forbids motion in that direction. Specify nonzero rates for the
+directions in which the controller should be able to move. If the amplitude
 and rate intervals are disjoint, the nearest amplitude endpoint wins. The
 next rate interval starts at the command actually returned. Partial
 Integration and final clipping use the same effective interval.
