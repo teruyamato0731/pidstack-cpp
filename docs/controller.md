@@ -26,7 +26,18 @@ controller.set_target(0.5);
 const auto output = controller.update(0.1, 0.01);
 ```
 
-The same configuration can be built fluently:
+For the default anti-windup mode (`AntiWindup::none`), direct construction
+deduces the scalar type and output rate mode from the configuration. You
+do not repeat the mode in the `Controller` type:
+
+```cpp
+Controller basic{ControllerConfig<double>{.pid = {.kp = 2.0}}};
+Controller with_slew{config};  // Deduces double and OutputRate::slew.
+```
+
+Use the builder's `build<AntiWindup::partial_integration>()` to select
+partial integration without repeating the output rate mode. The same
+configuration can also be built fluently:
 
 ```cpp
 auto controller = controller_builder<double>()

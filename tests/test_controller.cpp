@@ -135,4 +135,19 @@ TEST(Controller, BulkModeIsExplicitAndFluentBuilderSelectsSlew) {
   EXPECT_FALSE(fluent.with_output_rate({-1, 2}).validate());
 }
 
+TEST(Controller, DeducesScalarAndRateFromConstructorConfiguration) {
+  constexpr ControllerConfig<double> plain{.pid = {.kp = 2}};
+  constexpr ControllerConfig<float, OutputRate::slew> slew{
+      .pid = {.kp = 2}, .output_rate = {.rise_rate = 1, .fall_rate = 2}};
+
+  static_assert(std::same_as<decltype(Controller{plain}), Controller<double>>);
+  static_assert(
+      std::same_as<decltype(Controller{slew}),
+                   Controller<float, AntiWindup::none, OutputRate::slew>>);
+
+  Controller direct{slew};
+  direct.set_target(1);
+  EXPECT_FLOAT_EQ(direct.update(0, 0.5f), 0.5f);
+}
+
 }  // namespace
