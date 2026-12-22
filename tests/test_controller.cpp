@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <chrono>
+#include <concepts>
 #include <limits>
 
 #include "pidstack/controller.hpp"
@@ -9,6 +10,11 @@ namespace {
 
 using pidstack::AntiWindup;
 using pidstack::Controller;
+using pidstack::controller_builder;
+using pidstack::ControllerConfig;
+using pidstack::OutputRate;
+using pidstack::PidConfig;
+using pidstack::Range;
 using pidstack::RateLimiterConfig;
 
 TEST(Controller, HoldsTargetAndAcceptsChronoWithoutOutputRate) {
@@ -21,7 +27,7 @@ TEST(Controller, HoldsTargetAndAcceptsChronoWithoutOutputRate) {
 }
 
 TEST(Controller, AppliesAsymmetricRatesFromTheAdoptedOutput) {
-  Controller<float, AntiWindup::none, true> controller(
+  Controller<float, AntiWindup::none, OutputRate::slew> controller(
       {.pid = {.kp = 1}, .output_bounds = {-10, 10}, .output_rate = {2, 1}});
   controller.set_target(10);
   EXPECT_FLOAT_EQ(controller.update(0, 0.5f), 1);
@@ -31,7 +37,7 @@ TEST(Controller, AppliesAsymmetricRatesFromTheAdoptedOutput) {
 }
 
 TEST(Controller, DisjointAmplitudeWinsAndBecomesNextSlewOrigin) {
-  Controller<double, AntiWindup::none, true> controller(
+  Controller<double, AntiWindup::none, OutputRate::slew> controller(
       {.pid = {.kp = 1},
        .output_rate = RateLimiterConfig<double>::symmetric(1)});
   controller.reset(0, 0, 10);
@@ -48,8 +54,9 @@ TEST(Controller, DisjointAmplitudeWinsAndBecomesNextSlewOrigin) {
 }
 
 TEST(Controller, AntiWindupUsesTheSameEffectiveIntervalAsOutput) {
-  Controller<double, AntiWindup::partial_integration, true> controller(
-      {.pid = {.ki = 1}, .output_bounds = {-3, 3}, .output_rate = {1, 1}});
+  Controller<double, AntiWindup::partial_integration, OutputRate::slew>
+      controller(
+          {.pid = {.ki = 1}, .output_bounds = {-3, 3}, .output_rate = {1, 1}});
   controller.set_target(10);
   // Natural increment would be +10 each time. The slew upper endpoint first
   // permits +1, and then +1. Shrinking the amplitude forces adoption of 0.
@@ -68,7 +75,7 @@ TEST(Controller, AntiWindupUsesTheSameEffectiveIntervalAsOutput) {
 }
 
 TEST(Controller, RejectsInvalidConfigurationWithoutChangingAnyState) {
-  Controller<double, AntiWindup::none, true> controller(
+  Controller<double, AntiWindup::none, OutputRate::slew> controller(
       {.pid = {.ki = 1}, .output_bounds = {-10, 10}, .output_rate = {1, 1}});
   controller.set_target(1);
   EXPECT_DOUBLE_EQ(controller.update(0, 1), 1);
@@ -88,6 +95,36 @@ TEST(Controller, RejectsInvalidConfigurationWithoutChangingAnyState) {
   bad.pid.kp = std::numeric_limits<double>::quiet_NaN();
   EXPECT_FALSE(controller.configure(bad));
   EXPECT_DOUBLE_EQ(controller.update(0, 1), 3);
+}
+
+TEST(Controller, InfersOptionalSlewFromBulkConfigOrFluentBuilder) {
+  constexpr auto plain = ControllerConfig{.pid = PidConfig<double>{.kp = 2}};
+  static_assert(std::same_as<decltype(controller_builder(plain).build()),
+                             Controller<double>>);
+  constexpr auto limits = Range<double>{-1, 1};
+  constexpr auto rates = RateLimiterConfig<double>{2, 3};
+  constexpr auto cfg = ControllerConfig{.pid = PidConfig<double>{.kp = 2},
+                                        .output_bounds = limits,
+                                        .output_rate = rates};
+  const auto bulk = controller_builder(cfg);
+  const auto fluent = controller_builder<double>()
+                          .with_pid({.kp = 2})
+                          .with_output_bounds(limits)
+                          .with_output_rate(rates);
+  constexpr auto aw = AntiWindup::partial_integration;
+  static_assert(std::same_as<decltype(bulk.build<aw>()),
+                             Controller<double, aw, OutputRate::slew>>);
+  static_assert(
+      std::same_as<decltype(bulk.build<aw>()), decltype(fluent.build<aw>())>);
+  ASSERT_TRUE(bulk.validate());
+  ASSERT_TRUE(fluent.validate());
+  auto a = bulk.build<aw>();
+  auto b = fluent.build<aw>();
+  a.set_target(1);
+  b.set_target(1);
+  EXPECT_DOUBLE_EQ(a.update(0, 0.1), 0.2);
+  EXPECT_DOUBLE_EQ(b.update(0, 0.1), 0.2);
+  EXPECT_FALSE(fluent.with_output_rate({-1, 2}).validate());
 }
 
 }  // namespace
