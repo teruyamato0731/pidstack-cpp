@@ -66,3 +66,22 @@ When rate limiting is absent, the last argument has no effect.
 
 Supply positive finite time in seconds or a chrono duration, finite samples,
 valid settings and representable arithmetic, as for the standalone PID.
+
+## Composing the input stages
+
+Reference slew and measurement filtering can already be used without more
+Controller modes. Feed the requested target through a standalone
+`RateLimiter`, feed the measured sample through a standalone
+`LowPassFilter`, and pass the results to `set_target` and `update`
+respectively. Use the same `dt` for all three and seed the histories with
+consistent initial values. Reference slew limits how fast the reference
+moves; it is independent of any slew limit on the final command.
+
+The [runnable composition example](../tests/controller_composition.cpp)
+uses a P-only controller and a separate amplitude limit. The example also
+runs in CTest, or can be built directly without CMake or GoogleTest:
+
+```sh
+c++ -std=c++20 -Iinclude tests/controller_composition.cpp -o controller-example
+./controller-example
+```

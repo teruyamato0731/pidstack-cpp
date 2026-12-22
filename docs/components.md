@@ -72,7 +72,8 @@ infinite rates are not accepted. Given the last adopted value `p`,
 `update(goal, dt)` clamps to this range and saves the **adopted** value.
 `reset(previous_output)` explicitly replaces history. Positive/negative
 direction is not the same as acceleration/deceleration. The bounds query
-does not commit an output; controller-level integration is future work.
+does not commit an output. See the [Controller guide](controller.md) for
+integrated output constraints and a standalone reference-slew example.
 
 ## Example
 
@@ -95,5 +96,5 @@ const double speed = derivative.update(smoothed, dt);
 const double commanded = limiter.update(speed, dt);
 ```
 
-PID, anti-windup, feedforward, profiling, Controller/Builder, diagnostics,
-and runtime type switching are not implemented.
+See also the [standalone PID guide](pid.md) and the
+[Controller guide](controller.md).
