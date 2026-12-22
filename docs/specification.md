@@ -1,6 +1,6 @@
 # Initial specification
 
-This specification defines the intended behavior of the initial release. C++ type names, signatures, parameter ordering, and Builder details remain **provisional**. Basic components are implemented as described in the [component guide](components.md). The [standalone PID](pid.md) is implemented; integrated controller functionality remains planned.
+This specification defines the intended behavior of the initial release. C++ type names, signatures, parameter ordering, and Builder details remain **provisional**. Basic components are implemented as described in the [component guide](components.md). The [standalone PID](pid.md) is implemented; the initial [Controller](controller.md) implements target holding and final output constraints, with fluent and bulk configuration.
 
 ## Scope and design
 

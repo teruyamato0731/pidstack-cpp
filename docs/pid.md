@@ -28,8 +28,7 @@ const auto output = pid.update(1.0, 0.1, 0.01, {-1.0, 1.0});
   that does not worsen saturation is applied. The selected bounds may be a
   point or unbounded, and are used for both anti-windup and the final command.
   A future controller can account for feedforward by shifting the effective
-  bounds before calling the PID; no feedforward callback or integrated
-  controller is implemented here.
+  bounds before calling the PID; see the [Controller guide](controller.md) for composed output constraints.
 
 Inputs must be finite, bounds valid, and intermediate computations
 representable. Pass a positive finite `dt` in seconds or a chrono duration

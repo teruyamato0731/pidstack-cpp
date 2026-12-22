@@ -1,5 +1,6 @@
 #pragma once
 
+#include "controller.hpp"
 #include "differentiator.hpp"
 #include "low_pass_filter.hpp"
 #include "pid.hpp"
