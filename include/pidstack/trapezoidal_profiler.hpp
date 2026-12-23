@@ -93,9 +93,8 @@ class TrapezoidalProfiler {
   struct Plan {
     T start{};
     T goal{};
-    T direction{1};
     T initial_velocity{};
-    T peak_velocity{};
+    T signed_peak_velocity{};
     T end_acceleration{};
     T end_cruise{};
     T end_time{};
@@ -134,9 +133,8 @@ class TrapezoidalProfiler {
     const T end_cruise = acceleration_time + cruise_time;
     return {reference_.position,
             goal,
-            direction,
             u,
-            peak,
+            direction * peak,
             acceleration_time,
             end_cruise,
             end_cruise + peak / a};
@@ -145,25 +143,26 @@ class TrapezoidalProfiler {
   reference_type sample(T t) const noexcept {
     const T a = config_.max_acceleration;
     const auto& p = plan_;
-    const T s = p.direction;
+    // The signed peak encodes the direction without another stored scalar.
+    const T s = std::copysign(T{1}, p.signed_peak_velocity);
+    const T peak = std::abs(p.signed_peak_velocity);
     if (t < p.end_acceleration) {
-      const T velocity = std::min(p.peak_velocity, p.initial_velocity + a * t);
+      const T velocity = std::min(peak, p.initial_velocity + a * t);
       return {p.start + s * (p.initial_velocity + a * t / T{2}) * t,
               s * velocity, s * a};
     }
     if (t < p.end_cruise) {
       const T acceleration_distance =
-          (p.initial_velocity / T{2} + p.peak_velocity / T{2}) *
-          p.end_acceleration;
-      return {p.start + s * (acceleration_distance +
-                             p.peak_velocity * (t - p.end_acceleration)),
-              s * p.peak_velocity, T{}};
+          (p.initial_velocity / T{2} + peak / T{2}) * p.end_acceleration;
+      return {p.start +
+                  s * (acceleration_distance + peak * (t - p.end_acceleration)),
+              s * peak, T{}};
     }
     if (t < p.end_time) {
       // Evaluate backwards from the exact terminal position to avoid
       // accumulating integration error near the endpoint.
       const T remaining = p.end_time - t;
-      const T velocity = std::min(p.peak_velocity, a * remaining);
+      const T velocity = std::min(peak, a * remaining);
       return {p.goal - s * (velocity / T{2}) * remaining, s * velocity, -s * a};
     }
     return {p.goal, T{}, T{}};
