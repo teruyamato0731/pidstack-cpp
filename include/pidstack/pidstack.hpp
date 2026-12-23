@@ -6,3 +6,4 @@
 #include "pid.hpp"
 #include "range.hpp"
 #include "rate_limiter.hpp"
+#include "trapezoidal_profiler.hpp"
