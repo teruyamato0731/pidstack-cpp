@@ -50,7 +50,7 @@ class TrapezoidalProfiler {
         std::abs(reference_.velocity) > config.max_velocity)
       return false;
     config_ = config;
-    planned_ = false;
+    elapsed_ = unplanned_elapsed;
     return true;
   }
 
@@ -58,7 +58,7 @@ class TrapezoidalProfiler {
   // The reset sample's acceleration is zero until the next update.
   constexpr void reset(T position = {}, T velocity = {}) noexcept {
     reference_ = {position, velocity, T{}};
-    planned_ = false;
+    elapsed_ = unplanned_elapsed;
   }
 
   [[nodiscard]] constexpr reference_type reference() const noexcept {
@@ -69,17 +69,24 @@ class TrapezoidalProfiler {
   // and representable intermediate arithmetic. Acceleration is right-continuous
   // at phase boundaries; it is zero once the terminal state is reached.
   reference_type update(T goal, T dt) noexcept {
-    if (!planned_ || goal != plan_.goal) {
+    if (elapsed_ == unplanned_elapsed || goal != plan_.goal) {
       plan_ = make_plan(goal);
       elapsed_ = T{};
-      planned_ = true;
+      elapsed_error_ = T{};
     }
-    const T remaining = plan_.end_time - elapsed_;
+    const T remaining = (plan_.end_time - elapsed_) + elapsed_error_;
     if (dt >= remaining) {
       elapsed_ = plan_.end_time;
+      elapsed_error_ = T{};
       return reference_ = {goal, T{}, T{}};
     }
-    elapsed_ += dt;
+    // Compensated addition retains small time increments lost to rounding
+    // in long profiles. The exact accumulated time is approximated by
+    // elapsed_ - elapsed_error_.
+    const T increment = dt - elapsed_error_;
+    const T next = elapsed_ + increment;
+    elapsed_error_ = (next - elapsed_) - increment;
+    elapsed_ = next;
     return reference_ = sample(elapsed_);
   }
 
@@ -90,6 +97,8 @@ class TrapezoidalProfiler {
   }
 
  private:
+  static constexpr T unplanned_elapsed{-1};
+
   struct Plan {
     T start{};
     T goal{};
@@ -171,8 +180,8 @@ class TrapezoidalProfiler {
   config_type config_;
   reference_type reference_{};
   Plan plan_{};
-  T elapsed_{};
-  bool planned_{};
+  T elapsed_{unplanned_elapsed};
+  T elapsed_error_{};
 };
 
 template <std::floating_point T>

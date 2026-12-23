@@ -29,7 +29,9 @@ The goal has terminal velocity zero. Under the mathematical model, a
 sufficiently long move reaches maximum velocity (trapezoidal velocity
 profile); a shorter move has a lower peak (triangular velocity profile).
 Analytic constant-acceleration kinematics are evaluated at the elapsed time,
-rather than numerically integrating velocity. A step may span multiple
+rather than numerically integrating velocity. Compensated elapsed-time
+addition limits accumulation error during long profiles with small steps.
+A step may span multiple
 phases; reaching or passing the terminal time returns exactly {goal, 0, 0}.
 
 With an initial velocity pointing toward a goal inside the stopping distance,
@@ -50,8 +52,9 @@ As with the other [components](components.md), the caller provides finite
 samples and positive finite time in seconds (or convertible chrono duration),
 with representable intermediate distances, velocity/acceleration products,
 phase times and elapsed-time increments. Floating-point samples have the
-usual rounding error; extremely small steps that do not advance the
-represented time are outside this contract.
+usual rounding error. The compensated update assumes ordinary floating-point
+arithmetic without unsafe reassociation (for example, fast-math). Extremely
+small steps may repeat the same representable sample.
 
 ## Feedforward composition
 
