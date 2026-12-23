@@ -29,5 +29,10 @@ int main() {
   pidstack::Pid<double, pidstack::AntiWindup::partial_integration> pid(
       {.ki = 1.0});
   const auto command = pid.update(2.0, 0.0, 1.0, amplitude);
-  return limited == 0.25 && command == 1.0 ? 0 : 1;
+  pidstack::TrapezoidalProfiler<double> profiler({1.0, 1.0});
+  const auto reference = profiler.update(2.0, 3.0);
+  return limited == 0.25 && command == 1.0 && reference.position == 2.0 &&
+                 reference.velocity == 0.0 && reference.acceleration == 0.0
+             ? 0
+             : 1;
 }
