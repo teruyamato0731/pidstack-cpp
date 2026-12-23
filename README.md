@@ -2,7 +2,7 @@
 
 A C++20 header-only control library for embedded and robotics applications (under development).
 
-**Status:** Standalone PID, range, filtering, differentiation, and rate limiting, and an analytic [trapezoidal reference profiler](docs/trapezoidal_profiler.md) are available. The initial [Controller](docs/controller.md) combines PID with output constraints and typed user-defined feedforward.
+**Status:** Standalone PID, range, filtering, differentiation, rate limiting, and an analytic [trapezoidal reference profiler](docs/trapezoidal_profiler.md) are available. The initial [Controller](docs/controller.md) combines PID with output constraints and typed user-defined feedforward.
 
 ## Development
 
