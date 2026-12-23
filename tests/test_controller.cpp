@@ -151,7 +151,6 @@ TEST(Controller, DeducesScalarAndRateFromConstructorConfiguration) {
   EXPECT_FLOAT_EQ(direct.update(0, 0.5f), 0.5f);
 }
 
-
 template <std::floating_point T, AntiWindup Aw>
 void CheckExternalFeedforwardComposition() {
   constexpr PidConfig<T> cfg{.kp = T(1.5),
@@ -176,8 +175,7 @@ void CheckExternalFeedforwardComposition() {
     const T dt = T(1 + k % 4) / T(16);
     const T ff = T((k * 11 % 21) - 10) / T(8);
     const Range<T> amplitude =
-        k % 17 == 0 ? Range<T>{T(0.125), T(0.125)}
-                    : Range<T>{T(-1), T(1.5)};
+        k % 17 == 0 ? Range<T>{T(0.125), T(0.125)} : Range<T>{T(-1), T(1.5)};
     const auto effective = amplitude.constrain(rate.reachable(dt));
     const Range<T> feedback{effective.lower - ff, effective.upper - ff};
     const T adopted =
@@ -198,10 +196,9 @@ void CheckExternalFeedforwardComposition() {
     const long double r = target;
     const long double y = measurement;
     const long double period = dt;
-    derivative =
-        (0.125L * derivative + 0.5L * (r - last_target) -
-         (y - last_measurement)) /
-        (0.125L + period);
+    derivative = (0.125L * derivative + 0.5L * (r - last_target) -
+                  (y - last_measurement)) /
+                 (0.125L + period);
     last_target = r;
     last_measurement = y;
     const long double pd = 1.5L * (0.75L * r - y) + 0.125L * derivative;
