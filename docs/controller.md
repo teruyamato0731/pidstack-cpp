@@ -77,11 +77,48 @@ respectively. Use the same `dt` for all three and seed the histories with
 consistent initial values. Reference slew limits how fast the reference
 moves; it is independent of any slew limit on the final command.
 
-The [runnable composition example](../tests/controller_composition.cpp)
+The [runnable composition example](../examples/controller_composition.cpp)
 uses a P-only controller and a separate amplitude limit. The example also
 runs in CTest, or can be built directly without CMake or GoogleTest:
 
 ```sh
-c++ -std=c++20 -Iinclude tests/controller_composition.cpp -o controller-example
+c++ -std=c++20 -Iinclude examples/controller_composition.cpp -o controller-example
 ./controller-example
+```
+
+## Position–velocity cascade with feedforward
+
+The outer position loop can return a bounded velocity setpoint for a
+standalone inner velocity PID. For two loops updated at the same rate,
+update the outer loop first and the inner loop once with the same `dt`.
+If their rates differ, keep a held setpoint and pass each loop its actual
+update period.
+
+Feedforward may be computed externally without adding a Controller mode.
+A velocity feedforward `ff = kv * target_velocity` has actuator-output units.
+When adding it to a PID with Partial Integration, shift the inner PID's
+bounds to `[lower - ff, upper - ff]` before updating, then add `ff` to the
+feedback result and clamp to the actual actuator limits. For finite,
+representable arithmetic this accounts for feedforward in the integration
+decision; clamping only after adding feedforward would hide that saturation
+from the PID. This example uses amplitude limits only; it does not address
+actuator tracking error or output slew. Limits must represent actual
+command units, and sensor samples and histories must be initialized
+consistently.
+
+The [runnable cascade example](../examples/cascade.cpp) uses an outer P-only
+position controller, inner PI with Partial Integration, and external
+velocity feedforward. The first two commands hit the amplitude limit,
+after which the command follows the changing setpoint without accumulated
+integral in the saturated direction. CTest also runs the example when testing is enabled. Both examples can be built without GoogleTest using the standalone examples option:
+
+```sh
+cmake -S . -B build/examples -DBUILD_TESTING=OFF -DPIDSTACK_BUILD_EXAMPLES=ON
+cmake --build build/examples --parallel
+./build/examples/examples/pidstack_cascade
+```
+
+```sh
+c++ -std=c++20 -Iinclude examples/cascade.cpp -o cascade-example
+./cascade-example
 ```
