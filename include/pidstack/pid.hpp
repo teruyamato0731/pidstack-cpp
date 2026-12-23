@@ -12,6 +12,10 @@ namespace pidstack {
 
 enum class AntiWindup { none, partial_integration };
 
+namespace detail {
+struct PidAccess;
+}  // namespace detail
+
 template <std::floating_point T>
 struct PidConfig {
   T kp{};
@@ -58,6 +62,27 @@ class Pid {
   // Preconditions: finite samples, positive finite seconds, valid output
   // bounds, and representable arithmetic.
   T update(T target, T measurement, T dt, Range<T> bounds = {}) noexcept {
+    return update_impl<false>(target, measurement, dt, bounds, T{});
+  }
+
+  template <class Rep, class Period>
+  T update(T target, T measurement, std::chrono::duration<Rep, Period> dt,
+           Range<T> bounds = {}) noexcept {
+    return update(target, measurement, std::chrono::duration<T>(dt).count(),
+                  bounds);
+  }
+
+ private:
+  friend struct detail::PidAccess;
+
+  template <bool WithFeedforward>
+  T update_impl(T target, T measurement, T dt, Range<T> bounds, T ff) noexcept {
+    const auto total = [&](T feedback) noexcept {
+      if constexpr (WithFeedforward)
+        return feedback + ff;
+      else
+        return feedback;
+    };
     const auto [kp, ki, kd, beta, gamma, tau] = config_;
     const T p = kp == T{} ? T{} : kp * (beta * target - measurement);
     const T reference_delta = gamma == T{} ? T{} : gamma * (target - target_);
@@ -70,7 +95,7 @@ class Pid {
     if (ki != T{}) {
       T increment = ki * (target - measurement) * dt;
       if constexpr (Aw == AntiWindup::partial_integration) {
-        const T before = pd + integral_;
+        const T before = total(pd + integral_);
         if (increment > T{} && std::isfinite(bounds.upper)) {
           increment = before >= bounds.upper
                           ? T{}
@@ -83,17 +108,9 @@ class Pid {
       }
       integral_ += increment;
     }
-    return bounds.clamp(pd + integral_);
+    return bounds.clamp(total(pd + integral_));
   }
 
-  template <class Rep, class Period>
-  T update(T target, T measurement, std::chrono::duration<Rep, Period> dt,
-           Range<T> bounds = {}) noexcept {
-    return update(target, measurement, std::chrono::duration<T>(dt).count(),
-                  bounds);
-  }
-
- private:
   config_type config_;
   T integral_{};
   T derivative_{};
@@ -101,4 +118,17 @@ class Pid {
   T measurement_{};
 };
 
+namespace detail {
+
+// Controller supplies the user-defined FF without exposing a scalar FF
+// argument in the public Pid API or duplicating the PID/AW kernel.
+struct PidAccess {
+  template <std::floating_point T, AntiWindup Aw>
+  static T update_with_feedforward(Pid<T, Aw>& pid, T target, T measurement,
+                                   T dt, Range<T> bounds, T ff) noexcept {
+    return pid.template update_impl<true>(target, measurement, dt, bounds, ff);
+  }
+};
+
+}  // namespace detail
 }  // namespace pidstack

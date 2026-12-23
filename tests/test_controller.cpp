@@ -5,6 +5,7 @@
 #include <concepts>
 #include <limits>
 #include <type_traits>
+#include <utility>
 
 #include "pidstack/controller.hpp"
 
@@ -151,8 +152,147 @@ TEST(Controller, DeducesScalarAndRateFromConstructorConfiguration) {
   EXPECT_FLOAT_EQ(direct.update(0, 0.5f), 0.5f);
 }
 
-template <std::floating_point T, AntiWindup Aw>
-void CheckExternalFeedforwardComposition() {
+struct StatefulFeedforward {
+  double gain = 2;
+  double last_target = 0;
+  double elapsed = 0;
+  int calls = 0;
+
+  double operator()(double target, double dt) noexcept {
+    ++calls;
+    last_target = target;
+    elapsed += dt;
+    return gain * target;
+  }
+};
+
+template <class C>
+concept HasFeedforward = requires(C c) { c.feedforward(); };
+
+static_assert(!HasFeedforward<Controller<double>>);
+
+TEST(Controller, FeedforwardOwnsStateAndUsesTargetAndSeconds) {
+  const StatefulFeedforward original{};
+  Controller controller{ControllerConfig<double>{.pid = {.kp = 1}}, original};
+  static_assert(
+      std::same_as<decltype(controller),
+                   Controller<double, AntiWindup::none, OutputRate::none,
+                              StatefulFeedforward>>);
+  static_assert(std::same_as<decltype(std::as_const(controller).feedforward()),
+                             const StatefulFeedforward&>);
+  controller.set_target(3);
+  EXPECT_DOUBLE_EQ(controller.update(1, std::chrono::milliseconds{250}), 8);
+  EXPECT_EQ(controller.feedforward().calls, 1);
+  EXPECT_DOUBLE_EQ(controller.feedforward().last_target, 3);
+  EXPECT_DOUBLE_EQ(controller.feedforward().elapsed, 0.25);
+  EXPECT_EQ(original.calls, 0);
+
+  controller.feedforward().gain = -1;
+  EXPECT_DOUBLE_EQ(controller.update(1, 0.5), -1);
+  EXPECT_EQ(controller.feedforward().calls, 2);
+  EXPECT_DOUBLE_EQ(controller.feedforward().elapsed, 0.75);
+
+  auto config = controller.config();
+  config.pid.kp = 2;
+  ASSERT_TRUE(controller.configure(config));
+  controller.reset(3, 1);
+  EXPECT_EQ(controller.feedforward().calls, 2);
+  EXPECT_DOUBLE_EQ(controller.update(1, 0.125), 1);
+  EXPECT_EQ(controller.feedforward().calls, 3);
+}
+
+double VelocityFeedforward(double target, double dt) noexcept {
+  return target * dt;
+}
+
+TEST(Controller, FeedforwardBuilderAndFunctionPointer) {
+  constexpr auto config = ControllerConfig<float, OutputRate::slew>{
+      .output_bounds = {-5, 5}, .output_rate = {1, 2}};
+  auto ff = [gain = 2.0f](float target, float dt) noexcept {
+    return gain * target * dt;
+  };
+  auto controller =
+      controller_builder(config).build<AntiWindup::partial_integration>(ff);
+  static_assert(std::same_as<decltype(controller),
+                             Controller<float, AntiWindup::partial_integration,
+                                        OutputRate::slew, decltype(ff)>>);
+  controller.set_target(4);
+  EXPECT_FLOAT_EQ(controller.update(0, 0.5f), 0.5f);
+  controller.set_target(-4);
+  EXPECT_FLOAT_EQ(controller.update(0, 0.5f), -0.5f);
+
+  Controller function{ControllerConfig<double>{}, VelocityFeedforward};
+  function.set_target(4);
+  EXPECT_DOUBLE_EQ(function.update(0, 0.25), 1);
+}
+
+struct MoveOnlyFeedforward {
+  explicit MoveOnlyFeedforward(double value) noexcept : value(value) {}
+  MoveOnlyFeedforward(MoveOnlyFeedforward&&) noexcept = default;
+  MoveOnlyFeedforward(const MoveOnlyFeedforward&) = delete;
+  double operator()(double, double) noexcept { return value; }
+  double value;
+};
+
+TEST(Controller, SupportsMoveOnlyFeedforwardWithoutDefaultConstruction) {
+  auto controller = controller_builder<double>().build(MoveOnlyFeedforward{3});
+  EXPECT_DOUBLE_EQ(controller.update(0, 1), 3);
+  controller.feedforward().value = 5;
+  EXPECT_DOUBLE_EQ(controller.update(0, 1), 5);
+}
+
+template <class F>
+concept CanBuildFeedforward =
+    requires(F f) { controller_builder<double>().build(std::move(f)); };
+
+static_assert(
+    !CanBuildFeedforward<decltype([](double) noexcept { return 0; })>);
+static_assert(!CanBuildFeedforward<decltype([](double, double) { return 0; })>);
+static_assert(
+    CanBuildFeedforward<decltype([](double, double) noexcept { return 0.0; })>);
+
+TEST(Controller, FeedforwardConsumesIntegralHeadroomAndCanRelieveSaturation) {
+  // Integral + FF is limited to [−3, 3]. Resetting PID does not reset the
+  // callable, so use the accessor with an explicitly mutable state.
+  struct Constant {
+    double value;
+    double operator()(double, double) const noexcept { return value; }
+  };
+  auto controller = controller_builder<double>()
+                        .with_pid({.ki = 1})
+                        .with_output_bounds({-3, 3})
+                        .build<AntiWindup::partial_integration>(Constant{2});
+  controller.set_target(2);
+  EXPECT_DOUBLE_EQ(controller.update(0, 1), 3);
+  EXPECT_DOUBLE_EQ(controller.update(0, 1), 3);
+  controller.feedforward().value = 0;
+  controller.set_target(0);
+  EXPECT_DOUBLE_EQ(controller.update(0, 1), 1);
+  controller.feedforward().value = 4;
+  controller.set_target(-2);
+  EXPECT_DOUBLE_EQ(controller.update(0, 1), 3);
+  controller.feedforward().value = 0;
+  controller.set_target(0);
+  EXPECT_DOUBLE_EQ(controller.update(0, 1), -1);
+}
+
+TEST(Controller, LargeFeedforwardDoesNotCollapseNarrowBounds) {
+  const auto ff = [](double target, double) noexcept { return target; };
+  auto controller = controller_builder<double>()
+                        .with_pid({.ki = 1})
+                        .with_output_bounds({-1, 1})
+                        .build<AntiWindup::partial_integration>(ff);
+  controller.set_target(1e20);
+  EXPECT_DOUBLE_EQ(controller.update(0, 1), 1);
+  controller.set_target(-1e20);
+  EXPECT_DOUBLE_EQ(controller.update(0, 1), -1);
+  controller.set_target(0);
+  EXPECT_DOUBLE_EQ(controller.update(0, 1), 0);
+}
+
+template <std::floating_point T, AntiWindup Aw, OutputRate Rate,
+          bool Integrated>
+void CheckFeedforwardComposition() {
   constexpr PidConfig<T> cfg{.kp = T(1.5),
                              .ki = T(0.5),
                              .kd = T(0.125),
@@ -163,6 +303,16 @@ void CheckExternalFeedforwardComposition() {
   pidstack::RateLimiter<T> rate({T(2), T(3)});
   pid.reset();
   rate.reset(T{});
+
+  struct Feedforward {
+    T value{};
+    T operator()(T, T) noexcept { return value; }
+  };
+  ControllerConfig<T, Rate> config{.pid = cfg};
+  if constexpr (Rate == OutputRate::slew) config.output_rate = {T(2), T(3)};
+  auto controller =
+      controller_builder(config).template build<Aw>(Feedforward{});
+  controller.reset();
 
   long double integral = 0;
   long double derivative = 0;
@@ -176,23 +326,32 @@ void CheckExternalFeedforwardComposition() {
     const T ff = T((k * 11 % 21) - 10) / T(8);
     const Range<T> amplitude =
         k % 17 == 0 ? Range<T>{T(0.125), T(0.125)} : Range<T>{T(-1), T(1.5)};
-    const auto effective = amplitude.constrain(rate.reachable(dt));
-    const Range<T> feedback{effective.lower - ff, effective.upper - ff};
-    const T adopted =
-        amplitude.clamp(pid.update(target, measurement, dt, feedback) + ff);
-    rate.reset(adopted);
+    T adopted;
+    if constexpr (Integrated) {
+      config.output_bounds = amplitude;
+      ASSERT_TRUE(controller.configure(config));
+      controller.feedforward().value = ff;
+      controller.set_target(target);
+      adopted = controller.update(measurement, dt);
+    } else {
+      const auto effective = amplitude.constrain(rate.reachable(dt));
+      const Range<T> feedback{effective.lower - ff, effective.upper - ff};
+      adopted =
+          amplitude.clamp(pid.update(target, measurement, dt, feedback) + ff);
+      rate.reset(adopted);
+    }
 
     // Independent total-command formulation in extended precision:
     // clamp the reachable endpoints into amplitude, then compute AW on
     // P + I + D + FF rather than shifting the bounds.
-    const long double lo =
-        std::clamp(previous - 3 * static_cast<long double>(dt),
-                   static_cast<long double>(amplitude.lower),
-                   static_cast<long double>(amplitude.upper));
-    const long double hi =
-        std::clamp(previous + 2 * static_cast<long double>(dt),
-                   static_cast<long double>(amplitude.lower),
-                   static_cast<long double>(amplitude.upper));
+    long double lo = amplitude.lower;
+    long double hi = amplitude.upper;
+    if constexpr (Rate == OutputRate::slew) {
+      lo = std::clamp(previous - 3 * static_cast<long double>(dt), lo, hi);
+      hi = std::clamp(previous + 2 * static_cast<long double>(dt),
+                      static_cast<long double>(amplitude.lower),
+                      static_cast<long double>(amplitude.upper));
+    }
     const long double r = target;
     const long double y = measurement;
     const long double period = dt;
@@ -222,11 +381,33 @@ void CheckExternalFeedforwardComposition() {
 }
 
 TEST(Controller, ExternalFeedforwardCompositionMatchesTotalCommandOracle) {
-  CheckExternalFeedforwardComposition<float, AntiWindup::none>();
-  CheckExternalFeedforwardComposition<double, AntiWindup::none>();
-  CheckExternalFeedforwardComposition<float, AntiWindup::partial_integration>();
-  CheckExternalFeedforwardComposition<double,
-                                      AntiWindup::partial_integration>();
+  CheckFeedforwardComposition<float, AntiWindup::none, OutputRate::slew,
+                              false>();
+  CheckFeedforwardComposition<double, AntiWindup::none, OutputRate::slew,
+                              false>();
+  CheckFeedforwardComposition<float, AntiWindup::partial_integration,
+                              OutputRate::slew, false>();
+  CheckFeedforwardComposition<double, AntiWindup::partial_integration,
+                              OutputRate::slew, false>();
+}
+
+TEST(Controller, IntegratedFeedforwardMatchesTotalCommandOracle) {
+  CheckFeedforwardComposition<float, AntiWindup::none, OutputRate::none,
+                              true>();
+  CheckFeedforwardComposition<double, AntiWindup::none, OutputRate::none,
+                              true>();
+  CheckFeedforwardComposition<float, AntiWindup::partial_integration,
+                              OutputRate::none, true>();
+  CheckFeedforwardComposition<double, AntiWindup::partial_integration,
+                              OutputRate::none, true>();
+  CheckFeedforwardComposition<float, AntiWindup::none, OutputRate::slew,
+                              true>();
+  CheckFeedforwardComposition<double, AntiWindup::none, OutputRate::slew,
+                              true>();
+  CheckFeedforwardComposition<float, AntiWindup::partial_integration,
+                              OutputRate::slew, true>();
+  CheckFeedforwardComposition<double, AntiWindup::partial_integration,
+                              OutputRate::slew, true>();
 }
 
 }  // namespace
