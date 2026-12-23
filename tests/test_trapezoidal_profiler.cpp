@@ -167,6 +167,32 @@ struct ReferencePlan {
   }
 };
 
+TYPED_TEST(ProfilerTest, LongProfileAccumulatesSmallTimeSteps) {
+  using T = TypeParam;
+  const T dt = T{0.001};
+  pidstack::TrapezoidalProfiler<T> profiler({T{3}, T{2}});
+  constexpr T goal = T{1000};
+  const long double end_time = 1000.0L / 3.0L + 1.5L;
+  const int expected_steps =
+      static_cast<int>(std::ceil(end_time / static_cast<long double>(dt)));
+  int steps = 0;
+  for (; steps < expected_steps + 2; ++steps) {
+    const auto ref = profiler.update(goal, dt);
+    if (steps == 99999) {
+      const auto elapsed = 100000.0L * static_cast<long double>(dt);
+      this->Near(ref.position, 3.0L * (elapsed - 0.75L));
+      EXPECT_EQ(ref.velocity, T{3});
+    }
+    if (ref.position == goal && ref.velocity == T{}) break;
+  }
+  EXPECT_LE(std::abs(steps + 1 - expected_steps), 1);
+  this->Check(profiler.reference(), goal, 0, 0);
+
+  // Reset must discard both the plan and its time compensation.
+  profiler.reset();
+  this->Check(profiler.update(T{1}, T{0.5}), 0.25, 1, 2);
+}
+
 TYPED_TEST(ProfilerTest, RandomFiniteTimeReferenceAndVariableSteps) {
   using T = TypeParam;
   std::mt19937 rng(20261223);
