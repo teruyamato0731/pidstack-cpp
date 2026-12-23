@@ -77,7 +77,7 @@ class Pid {
 
   template <bool WithFeedforward>
   T update_impl(T target, T measurement, T dt, Range<T> bounds, T ff) noexcept {
-    const auto total = [ff](T feedback) noexcept {
+    const auto total = [&](T feedback) noexcept {
       if constexpr (WithFeedforward)
         return feedback + ff;
       else

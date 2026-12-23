@@ -56,8 +56,3 @@ jobs:
       - name: Fail on format errors
         if: steps.linter.outputs.checks-failed > 0
         run: exit 1
-      - name: Show exact format patch for draft
-        if: always()
-        run: |
-          clang-format-22 -i include/pidstack/controller.hpp include/pidstack/pid.hpp tests/test_controller.cpp
-          git diff -- include/pidstack/controller.hpp include/pidstack/pid.hpp tests/test_controller.cpp

@@ -18,10 +18,10 @@ struct UnconstrainedOutputRate {};
 struct NoFeedforward {};
 
 template <class F, class T>
-concept FeedforwardFor = std::is_object_v<F> &&
-                         std::is_nothrow_move_constructible_v<F> &&
-                         std::is_nothrow_destructible_v<F> &&
-                         std::is_nothrow_invocable_r_v<T, F&, T, T>;
+concept FeedforwardFor =
+    std::is_object_v<F> && std::is_nothrow_move_constructible_v<F> &&
+    std::is_nothrow_destructible_v<F> &&
+    std::is_nothrow_invocable_r_v<T, F&, T, T>;
 
 }  // namespace detail
 
@@ -44,7 +44,8 @@ struct ControllerConfig<T, OutputRate::slew> {
 };
 
 template <std::floating_point T, AntiWindup Aw = AntiWindup::none,
-          OutputRate Rate = OutputRate::none, class Feedforward = detail::NoFeedforward>
+          OutputRate Rate = OutputRate::none,
+          class Feedforward = detail::NoFeedforward>
   requires((Rate == OutputRate::none || Rate == OutputRate::slew) &&
            (std::same_as<Feedforward, detail::NoFeedforward> ||
             detail::FeedforwardFor<Feedforward, T>))

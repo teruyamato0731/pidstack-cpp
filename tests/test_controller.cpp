@@ -173,11 +173,11 @@ static_assert(!HasFeedforward<Controller<double>>);
 
 TEST(Controller, FeedforwardOwnsStateAndUsesTargetAndSeconds) {
   const StatefulFeedforward original{};
-  Controller controller{ControllerConfig<double>{.pid = {.kp = 1}},
-                        original};
-  static_assert(std::same_as<decltype(controller),
-                             Controller<double, AntiWindup::none,
-                                        OutputRate::none, StatefulFeedforward>>);
+  Controller controller{ControllerConfig<double>{.pid = {.kp = 1}}, original};
+  static_assert(
+      std::same_as<decltype(controller),
+                   Controller<double, AntiWindup::none, OutputRate::none,
+                              StatefulFeedforward>>);
   static_assert(std::same_as<decltype(std::as_const(controller).feedforward()),
                              const StatefulFeedforward&>);
   controller.set_target(3);
@@ -242,15 +242,14 @@ TEST(Controller, SupportsMoveOnlyFeedforwardWithoutDefaultConstruction) {
 }
 
 template <class F>
-concept CanBuildFeedforward = requires(F f) {
-  controller_builder<double>().build(std::move(f));
-};
+concept CanBuildFeedforward =
+    requires(F f) { controller_builder<double>().build(std::move(f)); };
 
-static_assert(!CanBuildFeedforward<decltype([](double) noexcept { return 0; })>);
+static_assert(
+    !CanBuildFeedforward<decltype([](double) noexcept { return 0; })>);
 static_assert(!CanBuildFeedforward<decltype([](double, double) { return 0; })>);
-static_assert(CanBuildFeedforward<decltype([](double, double) noexcept {
-  return 0.0;
-})>);
+static_assert(
+    CanBuildFeedforward<decltype([](double, double) noexcept { return 0.0; })>);
 
 TEST(Controller, FeedforwardConsumesIntegralHeadroomAndCanRelieveSaturation) {
   // Integral + FF is limited to [−3, 3]. Resetting PID does not reset the
@@ -259,11 +258,10 @@ TEST(Controller, FeedforwardConsumesIntegralHeadroomAndCanRelieveSaturation) {
     double value;
     double operator()(double, double) const noexcept { return value; }
   };
-  auto controller =
-      controller_builder<double>()
-          .with_pid({.ki = 1})
-          .with_output_bounds({-3, 3})
-          .build<AntiWindup::partial_integration>(Constant{2});
+  auto controller = controller_builder<double>()
+                        .with_pid({.ki = 1})
+                        .with_output_bounds({-3, 3})
+                        .build<AntiWindup::partial_integration>(Constant{2});
   controller.set_target(2);
   EXPECT_DOUBLE_EQ(controller.update(0, 1), 3);
   EXPECT_DOUBLE_EQ(controller.update(0, 1), 3);
@@ -312,7 +310,8 @@ void CheckFeedforwardComposition() {
   };
   ControllerConfig<T, Rate> config{.pid = cfg};
   if constexpr (Rate == OutputRate::slew) config.output_rate = {T(2), T(3)};
-  auto controller = controller_builder(config).template build<Aw>(Feedforward{});
+  auto controller =
+      controller_builder(config).template build<Aw>(Feedforward{});
   controller.reset();
 
   long double integral = 0;
@@ -337,8 +336,8 @@ void CheckFeedforwardComposition() {
     } else {
       const auto effective = amplitude.constrain(rate.reachable(dt));
       const Range<T> feedback{effective.lower - ff, effective.upper - ff};
-      adopted = amplitude.clamp(pid.update(target, measurement, dt, feedback) +
-                                ff);
+      adopted =
+          amplitude.clamp(pid.update(target, measurement, dt, feedback) + ff);
       rate.reset(adopted);
     }
 
@@ -385,30 +384,30 @@ TEST(Controller, ExternalFeedforwardCompositionMatchesTotalCommandOracle) {
   CheckFeedforwardComposition<float, AntiWindup::none, OutputRate::slew,
                               false>();
   CheckFeedforwardComposition<double, AntiWindup::none, OutputRate::slew,
-                               false>();
+                              false>();
   CheckFeedforwardComposition<float, AntiWindup::partial_integration,
                               OutputRate::slew, false>();
   CheckFeedforwardComposition<double, AntiWindup::partial_integration,
-                               OutputRate::slew, false>();
+                              OutputRate::slew, false>();
 }
 
 TEST(Controller, IntegratedFeedforwardMatchesTotalCommandOracle) {
   CheckFeedforwardComposition<float, AntiWindup::none, OutputRate::none,
                               true>();
   CheckFeedforwardComposition<double, AntiWindup::none, OutputRate::none,
-                               true>();
+                              true>();
   CheckFeedforwardComposition<float, AntiWindup::partial_integration,
                               OutputRate::none, true>();
   CheckFeedforwardComposition<double, AntiWindup::partial_integration,
-                               OutputRate::none, true>();
+                              OutputRate::none, true>();
   CheckFeedforwardComposition<float, AntiWindup::none, OutputRate::slew,
                               true>();
   CheckFeedforwardComposition<double, AntiWindup::none, OutputRate::slew,
-                               true>();
+                              true>();
   CheckFeedforwardComposition<float, AntiWindup::partial_integration,
                               OutputRate::slew, true>();
   CheckFeedforwardComposition<double, AntiWindup::partial_integration,
-                               OutputRate::slew, true>();
+                              OutputRate::slew, true>();
 }
 
 }  // namespace
