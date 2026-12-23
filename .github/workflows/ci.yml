@@ -24,6 +24,12 @@ jobs:
       - uses: jdx/mise-action@v5
       - name: Build and test
         run: mise run test
+      - name: Build examples without GoogleTest
+        run: |
+          cmake -S . -B build-examples -DBUILD_TESTING=OFF -DPIDSTACK_BUILD_EXAMPLES=ON
+          cmake --build build-examples --parallel
+          ./build-examples/examples/pidstack_cascade
+          ./build-examples/examples/pidstack_controller_composition
 
   format:
     runs-on: ubuntu-26.04
