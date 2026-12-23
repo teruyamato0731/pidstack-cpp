@@ -75,6 +75,12 @@ direction is not the same as acceleration/deceleration. The bounds query
 does not commit an output. See the [Controller guide](controller.md) for
 integrated output constraints and a standalone reference-slew example.
 
+## TrapezoidalProfiler
+
+The [standalone trapezoidal profiler](trapezoidal_profiler.md) generates an
+analytic acceleration-/velocity-limited position, velocity and acceleration
+reference with zero terminal velocity.
+
 ## Example
 
 ```cpp
