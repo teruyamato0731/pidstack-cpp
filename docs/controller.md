@@ -110,7 +110,13 @@ The [runnable cascade example](../examples/cascade.cpp) uses an outer P-only
 position controller, inner PI with Partial Integration, and external
 velocity feedforward. The first two commands hit the amplitude limit,
 after which the command follows the changing setpoint without accumulated
-integral in the saturated direction. CTest also runs the example.
+integral in the saturated direction. CTest also runs the example when testing is enabled. Both examples can be built without GoogleTest using the standalone examples option:
+
+```sh
+cmake -S . -B build/examples -DBUILD_TESTING=OFF -DPIDSTACK_BUILD_EXAMPLES=ON
+cmake --build build/examples --parallel
+./build/examples/examples/pidstack_cascade
+```
 
 ```sh
 c++ -std=c++20 -Iinclude examples/cascade.cpp -o cascade-example

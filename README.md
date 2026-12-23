@@ -28,6 +28,19 @@ CMake exposes the `pidstack::pidstack` INTERFACE target (C++20, include path pro
 
 The [initial specification](docs/specification.md) describes the intended behavior and scope of the initial release; specific C++ APIs remain provisional.
 
+## Examples
+
+The [runnable examples](examples/) demonstrate input-stage composition and
+position/velocity cascade control with external feedforward. Build them
+without downloading GoogleTest:
+
+```sh
+cmake -S . -B build/examples -DBUILD_TESTING=OFF -DPIDSTACK_BUILD_EXAMPLES=ON
+cmake --build build/examples --parallel
+```
+
+When `BUILD_TESTING=ON`, examples are also built and registered with CTest.
+
 ## License
 
 MIT, see [LICENSE](LICENSE).
