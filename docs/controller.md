@@ -1,9 +1,10 @@
 # Controller
 
-`Controller<T, Aw, OutputRate>` stores a scalar target and composes the
-standalone PID with amplitude limits and (optionally) output slew. The
-built-in rate modes are `OutputRate::none` and `OutputRate::slew`. Reference
-slew, measurement filtering, and feedforward are not implemented here.
+`Controller<T, Aw, OutputRate, Feedforward>` stores a scalar target and
+composes the standalone PID with amplitude limits, optional output slew,
+and optional user-defined feedforward. The built-in rate modes are
+`OutputRate::none` and `OutputRate::slew`. Reference slew and measurement
+filtering remain standalone components.
 
 Use either a bulk configuration or a fluent builder. Bulk configuration
 specifies the mode in `ControllerConfig<T, OutputRate>`; the default
@@ -67,6 +68,54 @@ When rate limiting is absent, the last argument has no effect.
 Supply positive finite time in seconds or a chrono duration, finite samples,
 valid settings and representable arithmetic, as for the standalone PID.
 
+## User-defined feedforward
+
+Supply a callable when constructing a controller. The controller owns the
+callable by value, and its concrete type is deduced from the argument. It
+invokes the callable exactly once per update as `ff(target, dt)`, with the
+held scalar target and the period in seconds (also when using chrono).
+It accepts a functor, lambda, or function pointer whose invocation and
+conversion to the controller's scalar type are non-throwing. The callable
+must be nothrow move-constructible and destructible; it need not be default
+constructible or copyable. The caller is responsible for the validity,
+finite output and side effects of the callable.
+
+```cpp
+struct VelocityFF {
+    double kv = 1.0;
+    double ka = 0.1;
+    double acceleration = 0.0;
+
+    double operator()(double target, double /*dt*/) const noexcept {
+        return kv * target + ka * acceleration;
+    }
+};
+
+Controller controller{config, VelocityFF{}};
+controller.feedforward().acceleration = 2.0;
+controller.set_target(1.5);
+const auto u = controller.update(1.0, 0.01);
+```
+
+To select anti-windup, use
+`controller_builder(config).build<AntiWindup::partial_integration>(VelocityFF{})`.
+The mutable and const `feedforward()` overloads expose the owned callable.
+This enables explicit changes to coefficients and state without type
+erasure or library-managed allocation. Numeric `config()` and
+`configure()` do not include or change the callable; PID `reset()` also
+leaves its state untouched. Explicitly reset a stateful feedforward model
+through the accessor when necessary. There is no required reset method
+or runtime callable replacement across different concrete types.
+
+Amplitude and slew constrain the **total** PID + FF output. The shared PID kernel includes FF in its Partial Integration decision
+before clipping the total to the effective interval and storing it as the
+adopted slew origin. Adding FF directly rather than shifting the interval
+also avoids collapsing narrow bounds when FF is large. A finite FF and
+representable intermediate arithmetic are preconditions. No observation is supplied to FF;
+additional externally generated reference data can be updated on the
+functor. When no callable is supplied, the existing Controller API and
+PID-only update path are unchanged, with no FF computation or allocation.
+
 ## Composing the input stages
 
 Reference slew and measurement filtering can already be used without more
@@ -94,7 +143,7 @@ update the outer loop first and the inner loop once with the same `dt`.
 If their rates differ, keep a held setpoint and pass each loop its actual
 update period.
 
-Feedforward may be computed externally without adding a Controller mode.
+Feedforward may also be computed externally with a standalone PID.
 A velocity feedforward `ff = kv * target_velocity` has actuator-output units.
 When adding it to a PID with Partial Integration, shift the inner PID's
 bounds to `[lower - ff, upper - ff]` before updating, then add `ff` to the
