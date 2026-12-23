@@ -26,6 +26,12 @@ target_compile_options(pidstack_controller_composition PRIVATE
   $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Werror;-fno-exceptions;-fno-rtti>)
 add_test(NAME pidstack_controller_composition COMMAND pidstack_controller_composition)
 
+add_executable(pidstack_cascade cascade.cpp)
+target_link_libraries(pidstack_cascade PRIVATE pidstack::pidstack)
+target_compile_options(pidstack_cascade PRIVATE
+  $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Werror;-fno-exceptions;-fno-rtti>)
+add_test(NAME pidstack_cascade COMMAND pidstack_cascade)
+
 add_executable(pidstack_tests test_foundation.cpp test_components.cpp test_pid.cpp test_controller.cpp)
 target_link_libraries(pidstack_tests PRIVATE pidstack::pidstack GTest::gtest_main)
 target_compile_options(pidstack_tests PRIVATE
