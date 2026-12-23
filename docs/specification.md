@@ -1,6 +1,6 @@
 # Initial specification
 
-This specification defines the intended behavior of the initial release. C++ type names, signatures, parameter ordering, and Builder details remain **provisional**. Basic components are implemented as described in the [component guide](components.md). The [standalone PID](pid.md) is implemented; the initial [Controller](controller.md) implements target holding, final output constraints and typed user-defined feedforward, with fluent and bulk configuration.
+This specification defines the intended behavior of the initial release. C++ type names, signatures, parameter ordering, and Builder details remain **provisional**. Basic components are implemented as described in the [component guide](components.md). The [standalone PID](pid.md) is implemented; the initial [Controller](controller.md) implements target holding, final output constraints and typed user-defined feedforward, with fluent and bulk configuration. The standalone [TrapezoidalProfiler](trapezoidal_profiler.md) generates analytic position, velocity and acceleration references with zero terminal velocity.
 
 ## Scope and design
 
@@ -34,4 +34,4 @@ This specification defines the intended behavior of the initial release. C++ typ
 ## Deferred / not mandated for initial release
 
 - Static P/PI/PD pruning, external derivative input and Back Calculation AW are candidates, **not** prerequisites. In particular there is no mandatory checked/abort execution path or forced derivative reset when `Kd = 0`.
-- General online trapezoidal/S-curve profiles, higher-order filters, gain scheduling, angle processing, disturbance estimation, runtime component switching, full arbitrary connection graphs, generic public custom-component contracts, cross-type state migration and Rust/Python/Wasm UI are deferred.
+- General online profiles with arbitrary terminal velocity, asymmetric acceleration or jerk limits, higher-order filters, gain scheduling, angle processing, disturbance estimation, runtime component switching, full arbitrary connection graphs, generic public custom-component contracts, cross-type state migration and Rust/Python/Wasm UI are deferred.
