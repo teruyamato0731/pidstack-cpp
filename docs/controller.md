@@ -77,12 +77,12 @@ respectively. Use the same `dt` for all three and seed the histories with
 consistent initial values. Reference slew limits how fast the reference
 moves; it is independent of any slew limit on the final command.
 
-The [runnable composition example](../tests/controller_composition.cpp)
+The [runnable composition example](../examples/controller_composition.cpp)
 uses a P-only controller and a separate amplitude limit. The example also
 runs in CTest, or can be built directly without CMake or GoogleTest:
 
 ```sh
-c++ -std=c++20 -Iinclude tests/controller_composition.cpp -o controller-example
+c++ -std=c++20 -Iinclude examples/controller_composition.cpp -o controller-example
 ./controller-example
 ```
 
@@ -106,13 +106,13 @@ actuator tracking error or output slew. Limits must represent actual
 command units, and sensor samples and histories must be initialized
 consistently.
 
-The [runnable cascade example](../tests/cascade.cpp) uses an outer P-only
+The [runnable cascade example](../examples/cascade.cpp) uses an outer P-only
 position controller, inner PI with Partial Integration, and external
 velocity feedforward. The first two commands hit the amplitude limit,
 after which the command follows the changing setpoint without accumulated
 integral in the saturated direction. CTest also runs the example.
 
 ```sh
-c++ -std=c++20 -Iinclude tests/cascade.cpp -o cascade-example
+c++ -std=c++20 -Iinclude examples/cascade.cpp -o cascade-example
 ./cascade-example
 ```

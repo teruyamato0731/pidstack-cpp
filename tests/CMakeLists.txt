@@ -20,13 +20,13 @@ target_compile_options(pidstack_smoke PRIVATE
   $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Werror;-fno-exceptions;-fno-rtti>)
 add_test(NAME pidstack_smoke COMMAND pidstack_smoke)
 
-add_executable(pidstack_controller_composition controller_composition.cpp)
+add_executable(pidstack_controller_composition ../examples/controller_composition.cpp)
 target_link_libraries(pidstack_controller_composition PRIVATE pidstack::pidstack)
 target_compile_options(pidstack_controller_composition PRIVATE
   $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Werror;-fno-exceptions;-fno-rtti>)
 add_test(NAME pidstack_controller_composition COMMAND pidstack_controller_composition)
 
-add_executable(pidstack_cascade cascade.cpp)
+add_executable(pidstack_cascade ../examples/cascade.cpp)
 target_link_libraries(pidstack_cascade PRIVATE pidstack::pidstack)
 target_compile_options(pidstack_cascade PRIVATE
   $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Werror;-fno-exceptions;-fno-rtti>)
