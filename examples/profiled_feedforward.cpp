@@ -28,7 +28,7 @@ int main() {
                                .output_bounds = {-0.875, 0.875}},
       MotionFeedforward{.kv = 0.5, .ka = 0.125},
       TrapezoidalProfiler{TrapezoidalProfilerConfig{.max_velocity = 1.0,
-                                                   .max_acceleration = 2.0}}};
+                                                    .max_acceleration = 2.0}}};
 
   controller.reset(0.0, 0.0);
 

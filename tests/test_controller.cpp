@@ -451,12 +451,11 @@ TEST(Controller, DeducesProfilerAndSupportsArbitraryFeedforward) {
   static_assert(!HasFeedforward<decltype(plain)>);
   static_assert(std::same_as<decltype(std::as_const(plain).profiler()),
                              const TrapezoidalProfiler<double>&>);
-  static_assert(std::same_as<
-                decltype(controller_builder(cfg).build(profile)),
-                decltype(plain)>);
-  static_assert(std::same_as<
-                decltype(controller_builder(cfg).build(ProfileFeedforward<double>{}, profile)),
-                decltype(with_ff)>);
+  static_assert(std::same_as<decltype(controller_builder(cfg).build(profile)),
+                             decltype(plain)>);
+  static_assert(std::same_as<decltype(controller_builder(cfg).build(
+                                 ProfileFeedforward<double>{}, profile)),
+                             decltype(with_ff)>);
 
   plain.reset(2.0, 1.0);
   EXPECT_DOUBLE_EQ(plain.profiler().reference().position, 1.0);
@@ -469,7 +468,8 @@ TEST(Controller, DeducesProfilerAndSupportsArbitraryFeedforward) {
   EXPECT_EQ(with_ff.feedforward().references, 1);
   EXPECT_EQ(with_ff.feedforward().calls, 0);
   with_ff.update(1.0, std::chrono::milliseconds{250});
-  EXPECT_DOUBLE_EQ(with_ff.feedforward().target, with_ff.profiler().reference().position);
+  EXPECT_DOUBLE_EQ(with_ff.feedforward().target,
+                   with_ff.profiler().reference().position);
   EXPECT_DOUBLE_EQ(with_ff.feedforward().period, 0.25);
   EXPECT_EQ(with_ff.feedforward().references, 2);
   EXPECT_EQ(with_ff.feedforward().calls, 1);
@@ -478,7 +478,8 @@ TEST(Controller, DeducesProfilerAndSupportsArbitraryFeedforward) {
   EXPECT_DOUBLE_EQ(with_ff.feedforward().ref.velocity, 0.0);
 
   // A callable without optional hooks still sees the generated scalar.
-  Controller scalar_ff{ControllerConfig<double>{}, VelocityFeedforward, profile};
+  Controller scalar_ff{ControllerConfig<double>{}, VelocityFeedforward,
+                       profile};
   scalar_ff.reset(2.0, 0.0);
   EXPECT_DOUBLE_EQ(scalar_ff.update(0.0, 0.5), 0.0625);
 }
@@ -498,29 +499,37 @@ concept CanBuildProfiled =
     requires(F f, P p) { controller_builder<double>().build(f, p); };
 
 static_assert(!CanBuildFeedforward<ThrowingReset>);
-static_assert(!CanBuildProfiled<ThrowingReference, pidstack::TrapezoidalProfiler<double>>);
-static_assert(!CanBuildProfiled<ProfileFeedforward<double>, pidstack::TrapezoidalProfiler<float>>);
+static_assert(!CanBuildProfiled<ThrowingReference,
+                                pidstack::TrapezoidalProfiler<double>>);
+static_assert(!CanBuildProfiled<ProfileFeedforward<double>,
+                                pidstack::TrapezoidalProfiler<float>>);
 
 template <std::floating_point T, AntiWindup Aw, OutputRate Rate, bool HasFF>
 void CheckProfileComposition() {
   using pidstack::TrapezoidalProfiler;
   using pidstack::TrapezoidalProfilerConfig;
-  const auto profile = TrapezoidalProfiler{
-      TrapezoidalProfilerConfig<T>{.max_velocity = T(2), .max_acceleration = T(3)}};
-  ControllerConfig<T, Rate> config{.pid = {.kp = T(2), .ki = T(0.5), .kd = T(0.125),
-                                           .beta = T(0.75), .gamma = T(0.5), .tau_d = T(0.25)},
+  const auto profile = TrapezoidalProfiler{TrapezoidalProfilerConfig<T>{
+      .max_velocity = T(2), .max_acceleration = T(3)}};
+  ControllerConfig<T, Rate> config{.pid = {.kp = T(2),
+                                           .ki = T(0.5),
+                                           .kd = T(0.125),
+                                           .beta = T(0.75),
+                                           .gamma = T(0.5),
+                                           .tau_d = T(0.25)},
                                    .output_bounds = {T(-1), T(1.5)}};
   if constexpr (Rate == OutputRate::slew) config.output_rate = {T(2), T(3)};
   auto manual = [&] {
     if constexpr (HasFF) {
-      return controller_builder(config).template build<Aw>(ProfileFeedforward<T>{});
+      return controller_builder(config).template build<Aw>(
+          ProfileFeedforward<T>{});
     } else {
       return controller_builder(config).template build<Aw>();
     }
   }();
   auto integrated = [&] {
     if constexpr (HasFF) {
-      return controller_builder(config).template build<Aw>(ProfileFeedforward<T>{}, profile);
+      return controller_builder(config).template build<Aw>(
+          ProfileFeedforward<T>{}, profile);
     } else {
       return controller_builder(config).template build<Aw>(profile);
     }
@@ -531,7 +540,8 @@ void CheckProfileComposition() {
   external_profile.reset(initial_position, initial_velocity);
   manual.reset(initial_position, initial_position);
   integrated.reset(T(1), initial_position, T{}, initial_velocity);
-  if constexpr (HasFF) manual.feedforward().set_reference(external_profile.reference());
+  if constexpr (HasFF)
+    manual.feedforward().set_reference(external_profile.reference());
   for (int k = 0; k < 512; ++k) {
     const T goal = T((k / 13 * 17 % 33) - 16) / T(8);
     const T measurement = T((k * 7 % 25) - 12) / T(8);
@@ -540,7 +550,8 @@ void CheckProfileComposition() {
     manual.set_target(ref.position);
     if constexpr (HasFF) manual.feedforward().set_reference(ref);
     integrated.set_target(goal);
-    EXPECT_EQ(integrated.update(measurement, dt), manual.update(measurement, dt))
+    EXPECT_EQ(integrated.update(measurement, dt),
+              manual.update(measurement, dt))
         << "step " << k;
     const auto observed = integrated.profiler().reference();
     EXPECT_EQ(observed.position, ref.position);
