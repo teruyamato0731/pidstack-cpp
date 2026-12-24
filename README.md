@@ -1,47 +1,73 @@
-# pidstack-cpp
+<h1 align="center">pidstack-cpp</h1>
 
-A C++20 header-only control library for embedded and robotics applications (under development).
+<p align="center">
+  A C++20 header-only control library for embedded systems and robotics.
+</p>
 
-**Status:** Standalone PID, range, filtering, differentiation, rate limiting, and an analytic [trapezoidal reference profiler](docs/trapezoidal_profiler.md) are available. The initial [Controller](docs/controller.md) combines PID with output constraints, typed user-defined feedforward, and optional reference profiling.
+<p align="center">
+  <a href="https://github.com/teruyamato0731/pidstack-cpp/actions/workflows/ci.yml?query=branch%3Amain"><img src="https://github.com/teruyamato0731/pidstack-cpp/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/teruyamato0731/pidstack-cpp" alt="License"></a>
+  <a href="docs/installation.md#requirements"><img src="https://img.shields.io/badge/C%2B%2B-20-blue?logo=cplusplus&amp;logoColor=white" alt="C++20"></a>
+</p>
 
-## Development
+<p align="center">
+  <a href="docs/README.md">Documentation</a> |
+  <a href="examples/">Examples</a>
+</p>
 
-Requires CMake 3.21+, a C++20 compiler and optionally [mise](https://mise.jdx.dev/). Tests use GoogleTest 1.17.0 or newer; CMake fetches the pinned 1.17.0 release if a suitable system installation is unavailable. GoogleTest is not a library dependency.
+Under development; public APIs remain provisional until the first release.
 
-```sh
-mise run test
-mise run format
-mise run format:check
+## Features
+
+- Header-only C++20, without library-managed allocation, exceptions, RTTI or external library dependencies.
+- Standalone two-degree-of-freedom PID with setpoint weighting and optional anti-windup.
+- Range, low-pass filter, differentiator and asymmetric rate limiter.
+- Analytic trapezoidal and triangular reference profiles.
+- Composable Controller with optional output slew, typed feedforward and reference profiling.
+
+## Requirements
+
+A C++20 compiler and standard library (GCC 15 and Clang 22 tested on Linux).
+CMake 3.21+ is required for CMake integration. See [Installation](docs/installation.md)
+for toolchain and embedded requirements.
+
+## CMake
+
+```cmake
+add_subdirectory(path/to/pidstack-cpp)
+target_link_libraries(your_target PRIVATE pidstack::pidstack)
 ```
 
-Formatting requires clang-format 22. CI checks formatting and can post suggested fixes on same-repository pull requests. Use trailing return types for explicit non-void function return types; keep `void` and deduced `auto` as-is.
+See [Installation](docs/installation.md) for FetchContent, installed packages
+and direct header inclusion. GoogleTest is only needed for the repository tests.
 
-Or build and test without mise:
+## Quick Start
 
-```sh
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
-cmake --build build --parallel
-ctest --test-dir build --output-on-failure
+```cpp
+#include <pidstack/pidstack.hpp>
+
+auto main() -> int {
+  pidstack::Controller controller{
+      pidstack::ControllerConfig<double>{.pid = {.kp = 2.0}}};
+  controller.set_target(0.5);
+  const auto output = controller.update(0.25, 0.01);  // 10 ms
+  return output == 0.5 ? 0 : 1;
+}
 ```
 
-CMake exposes the `pidstack::pidstack` INTERFACE target (C++20, include path propagation). The public header is `#include <pidstack/pidstack.hpp>`; see the [component guide](docs/components.md) for basic components or the [standalone PID guide](docs/pid.md) for setpoint weighting, retuning, and anti-windup.
+The controller holds the target; the caller supplies the measurement and
+sampling period. See [Usage](docs/usage.md) for initialization, retuning and
+optional components.
 
-The [initial specification](docs/specification.md) describes the intended behavior and scope of the initial release; specific C++ APIs remain provisional.
+## Documentation
 
-## Examples
-
-The [runnable examples](examples/) demonstrate input-stage composition and
-position/velocity cascade control with external feedforward, and an analytic
-profile with velocity/acceleration feedforward. Build them
-without downloading GoogleTest:
-
-```sh
-cmake -S . -B build/examples -DBUILD_TESTING=OFF -DPIDSTACK_BUILD_EXAMPLES=ON
-cmake --build build/examples --parallel
-```
-
-When `BUILD_TESTING=ON`, examples are also built and registered with CTest.
+- [Installation](docs/installation.md): integrate pidstack in your project.
+- [Usage](docs/usage.md): choose a PID or Controller and compose components.
+- [API reference](docs/api.md): type and member reference.
+- [Numerical contract](docs/numerical-contract.md): control algorithms and behavior.
+- [Examples](examples/README.md): complete runnable programs.
+- [All documentation](docs/README.md): developer guides and specification.
 
 ## License
 
-MIT, see [LICENSE](LICENSE).
+This project is licensed under the [MIT License](LICENSE).

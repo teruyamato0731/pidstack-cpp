@@ -24,12 +24,15 @@ jobs:
       - uses: jdx/mise-action@v5
       - name: Build and test
         run: mise run test
+      - name: Check CMake package integration
+        run: mise run check:package
       - name: Build examples without GoogleTest
         run: |
           cmake -S . -B build-examples -DBUILD_TESTING=OFF -DPIDSTACK_BUILD_EXAMPLES=ON
           cmake --build build-examples --parallel
           ./build-examples/examples/pidstack_cascade
           ./build-examples/examples/pidstack_controller_composition
+          ./build-examples/examples/pidstack_profiled_feedforward
 
   format:
     runs-on: ubuntu-26.04

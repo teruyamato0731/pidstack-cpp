@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+#MISE description="Check CMake source integration and relocatable installation"
+set -euo pipefail
+
+source_dir="$PWD"
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+cmake -S "$source_dir" -B "$work/producer" \
+  -DCMAKE_CXX_COMPILER="${CXX:-c++}" \
+  -DBUILD_TESTING=OFF -DPIDSTACK_INSTALL=ON \
+  -DCMAKE_INSTALL_INCLUDEDIR=include -DCMAKE_INSTALL_DATADIR=share
+cmake --install "$work/producer" --prefix "$work/prefix"
+version=$(sed -n 's/^CMAKE_PROJECT_VERSION:STATIC=//p' "$work/producer/CMakeCache.txt")
+test -n "$version"
+major=${version%%.*}
+minor=${version#*.}
+minor=${minor%%.*}
+next_minor="$major.$((minor + 1)).0"
+
+# Disabling installation must actually suppress all install rules.
+cmake -S "$source_dir" -B "$work/producer" -DPIDSTACK_INSTALL=OFF
+cmake --install "$work/producer" --prefix "$work/disabled"
+test ! -e "$work/disabled"
+
+# A consumer must not inherit producer-only development flags.
+unset CXXFLAGS LDFLAGS
+cp -R "$source_dir/tests/consumer" "$work/consumer"
+for mode in subdirectory fetchcontent; do
+  cmake -S "$work/consumer" -B "$work/$mode" \
+    -DCMAKE_CXX_COMPILER="${CXX:-c++}" \
+    -DPIDSTACK_CONSUMER_MODE="$mode" -DPIDSTACK_SOURCE_DIR="$source_dir"
+  cmake --build "$work/$mode" --parallel
+  ctest --test-dir "$work/$mode" --output-on-failure
+  cmake --install "$work/$mode" --prefix "$work/install-$mode"
+  test ! -e "$work/install-$mode"
+done
+
+for location in prefix relocated; do
+  if [[ "$location" == relocated ]]; then
+    mv "$work/prefix" "$work/relocated"
+  fi
+  cmp "$source_dir/LICENSE" "$work/$location/share/licenses/pidstack/LICENSE"
+  cmake -S "$work/consumer" -B "$work/package-$location" \
+    -DCMAKE_CXX_COMPILER="${CXX:-c++}" \
+    -DPIDSTACK_CONSUMER_MODE=package -DPIDSTACK_PACKAGE_PREFIX="$work/$location" \
+    -DPIDSTACK_PACKAGE_VERSION="$major.$minor" -DPIDSTACK_EXPECTED_VERSION="$version"
+  cmake -S "$work/consumer" -B "$work/package-$location" \
+    -DPIDSTACK_PACKAGE_VERSION="$version" -DPIDSTACK_PACKAGE_EXACT=ON
+  cmake --build "$work/package-$location" --parallel
+  ctest --test-dir "$work/package-$location" --output-on-failure
+done
+
+# An installed pre-1.0 package must not satisfy a different minor version.
+if cmake -S "$work/consumer" -B "$work/incompatible" \
+    -DCMAKE_CXX_COMPILER="${CXX:-c++}" \
+    -DPIDSTACK_CONSUMER_MODE=package -DPIDSTACK_PACKAGE_PREFIX="$work/relocated" \
+    -DPIDSTACK_PACKAGE_VERSION="$next_minor" >"$work/incompatible.log" 2>&1; then
+  echo "An incompatible pidstack minor version was accepted" >&2
+  exit 1
+fi
+grep -F "requested version \"$next_minor\"" "$work/incompatible.log"
+grep -F 'not accepted:' "$work/incompatible.log"
