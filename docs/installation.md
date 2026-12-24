@@ -30,19 +30,37 @@ representative ARM GCC verification scope. Hardware execution is not verified.
 
 ## FetchContent
 
-Use a pinned source revision. There is no published release tag yet; the
-following is a source revision supporting the interface target.
+### Git repository
+
+Pin the desired release tag and consult that release's documentation.
 
 ```cmake
 include(FetchContent)
 FetchContent_Declare(
     pidstack
     GIT_REPOSITORY https://github.com/teruyamato0731/pidstack-cpp.git
-    GIT_TAG f4229bc1a266b02a712bd9a9c3e326737116af38
+    GIT_TAG v0.1.0
 )
 FetchContent_MakeAvailable(pidstack)
 target_link_libraries(your_target PRIVATE pidstack::pidstack)
 ```
+
+### Release archive
+
+Use the archive-based FetchContent example in the chosen
+[GitHub Release](https://github.com/teruyamato0731/pidstack-cpp/releases).
+The release notes give the exact archive URL and SHA-256 checksum.
+Use the explicitly uploaded `pidstack-cpp-<version>.tar.gz`, not GitHub's
+automatically generated source archives. After downloading the archive
+and `SHA256SUMS` from the release, verify and extract them:
+
+```sh
+sha256sum -c SHA256SUMS
+tar -xzf pidstack-cpp-0.1.0.tar.gz
+```
+
+Use the extracted directory with `add_subdirectory`, install it with
+CMake, or include the headers directly.
 
 ## add_subdirectory
 
@@ -75,8 +93,8 @@ target_link_libraries(your_target PRIVATE pidstack::pidstack)
 Configure the consuming project with `-DCMAKE_PREFIX_PATH="$HOME/.local"`
 if the installation prefix is not already found by CMake.
 
-The CMake package version is 0.1.0, not yet a published release.
-The package uses same-minor version compatibility.
+The CMake package uses same-minor version compatibility. A 0.1 package
+does not satisfy a 0.2 request.
 
 ## CMake options
 
@@ -92,7 +110,7 @@ run `mise run check:package` from a checkout.
 
 ## Direct headers
 
-Add `include/` to your compiler search path (e.g.
+Add the repository or extracted archive's `include/` to your compiler search path (e.g.
 `-I/path/to/pidstack-cpp/include`) and include `<pidstack/pidstack.hpp>`.
 Select C++20 or newer. No separate compiled pidstack library or generated
 files are needed.

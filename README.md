@@ -6,16 +6,16 @@
 
 <p align="center">
   <a href="https://github.com/teruyamato0731/pidstack-cpp/actions/workflows/ci.yml?query=branch%3Amain"><img src="https://github.com/teruyamato0731/pidstack-cpp/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+  <a href="https://github.com/teruyamato0731/pidstack-cpp/releases/latest"><img src="https://img.shields.io/github/v/release/teruyamato0731/pidstack-cpp" alt="Release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/teruyamato0731/pidstack-cpp" alt="License"></a>
   <a href="docs/installation.md#requirements"><img src="https://img.shields.io/badge/C%2B%2B-20-blue?logo=cplusplus&amp;logoColor=white" alt="C++20"></a>
 </p>
 
 <p align="center">
   <a href="docs/README.md">Documentation</a> |
-  <a href="examples/">Examples</a>
+  <a href="examples/">Examples</a> |
+  <a href="https://github.com/teruyamato0731/pidstack-cpp/releases">Releases</a>
 </p>
-
-Under development; public APIs remain provisional until the first release.
 
 ## Features
 
@@ -34,12 +34,19 @@ for toolchain and embedded requirements.
 ## CMake
 
 ```cmake
-add_subdirectory(path/to/pidstack-cpp)
+include(FetchContent)
+FetchContent_Declare(
+    pidstack
+    GIT_REPOSITORY https://github.com/teruyamato0731/pidstack-cpp.git
+    GIT_TAG v0.1.0
+)
+FetchContent_MakeAvailable(pidstack)
 target_link_libraries(your_target PRIVATE pidstack::pidstack)
 ```
 
-See [Installation](docs/installation.md) for FetchContent, installed packages
-and direct header inclusion. GoogleTest is only needed for the repository tests.
+See [Installation](docs/installation.md) for release archives, local
+sources, installed packages and direct header inclusion. Consult the selected
+release's documentation when using a pinned tag. GoogleTest is only needed for the repository tests.
 
 ## Quick Start
 
@@ -66,7 +73,7 @@ optional components.
 - [API reference](docs/api.md): type and member reference.
 - [Numerical contract](docs/numerical-contract.md): control algorithms and behavior.
 - [Examples](examples/README.md): complete runnable programs.
-- [All documentation](docs/README.md): developer guides and specification.
+- [All documentation](docs/README.md): developer and release guides.
 
 ## License
 
