@@ -1,10 +1,20 @@
 # Installation
 
-[Project README](../README.md) | [Controller](controller.md) | [Examples](../examples/)
+[Documentation](README.md)
 
 All CMake integration methods provide the header-only interface target
 `pidstack::pidstack`, propagate C++20, and do not require GoogleTest or
 application-specific compiler flags.
+
+## Contents
+
+- [Requirements](#requirements)
+- [FetchContent](#fetchcontent)
+- [add_subdirectory](#add_subdirectory)
+- [find_package and installation](#find_package-and-installation)
+- [CMake options](#cmake-options)
+- [Direct headers](#direct-headers)
+- [Embedded projects](#embedded-projects)
 
 ## Requirements
 
@@ -14,8 +24,9 @@ application-specific compiler flags.
   versions. The library requires no RTTI, exceptions or dynamic allocation.
   User-defined components must satisfy their own documented contracts.
 
+Source and installation consumer checks also passed with CMake 3.21.4.
 Embedded hardware and target toolchains have not yet been independently
-verified. Select CPU/FPU flags and runtime libraries for your application.
+verified.
 
 ## FetchContent
 
@@ -85,3 +96,12 @@ Add `include/` to your compiler search path (e.g.
 `-I/path/to/pidstack-cpp/include`) and include `<pidstack/pidstack.hpp>`.
 Select C++20 or newer. No separate compiled pidstack library or generated
 files are needed.
+
+## Embedded projects
+
+Use the headers directly or link `pidstack::pidstack` in a firmware CMake
+project. No HAL, RTOS, startup code, board support or toolchain file is
+provided. Choose CPU/FPU flags, linker settings and runtime libraries for
+your target. The caller provides the actual sampling period, measured values
+and actuator safety handling. Hardware execution, timing and final firmware
+flash/RAM usage have not yet been verified.

@@ -1,0 +1,22 @@
+# Documentation
+
+## Using pidstack
+
+- [Installation](installation.md): CMake and direct header integration.
+- [Usage](usage.md): choose a control component, initialize and update it.
+- [API reference](api.md): types, operations, configuration and preconditions.
+- [Examples](../examples/README.md): complete runnable programs.
+
+## Component reference
+
+- [Basic components](components.md): Range, LowPassFilter, Differentiator and RateLimiter.
+- [Standalone PID](pid.md): setpoint weighting, retuning and anti-windup.
+- [Controller](controller.md): output constraints, feedforward and reference profiling.
+- [TrapezoidalProfiler](trapezoidal_profiler.md): analytic position, velocity and acceleration references.
+
+## Developing pidstack
+
+- [Development](development.md): build, tests, formatting and package checks.
+- [Initial specification](specification.md): design scope and deferred features.
+
+Return to the [project README](../README.md).

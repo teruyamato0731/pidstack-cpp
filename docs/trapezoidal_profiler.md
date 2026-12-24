@@ -58,23 +58,26 @@ small steps may repeat the same representable sample.
 
 ## Feedforward composition
 
+Pass the profiler to a Controller to let it generate a reference internally.
 The [profiled feedforward example](../examples/profiled_feedforward.cpp)
-uses the generated position as the Controller target and passes the
-velocity and acceleration to the owned callable. The user-defined
-`set_reference` method only stores the two values it needs.
+demonstrates this approach. The Controller advances the profiler once per
+update and passes the generated reference to the optional
+`set_reference(ref)` hook before invoking the callable.
 
 ```cpp
-const auto ref = profiler.update(goal, dt);
-controller.set_target(ref.position);
-controller.feedforward().set_reference(ref);
-const auto command = controller.update(measured_position, dt);
+pidstack::Controller controller{
+    pidstack::ControllerConfig<double>{.pid = {.kp = 2.0}},
+    pidstack::TrapezoidalProfiler{pidstack::TrapezoidalProfilerConfig{
+        .max_velocity = 1.0, .max_acceleration = 2.0}}};
+controller.reset(0.0, 0.0);
+controller.set_target(3.0);
+const auto command = controller.update(0.1, 0.01);
 ```
 
-The callable computes `kv * velocity + ka * acceleration` in actuator
-output units. Controller applies its amplitude/slew limits and selected
-anti-windup policy to the total PID + FF command. No numerical
-differentiation of the profile is necessary.
-
-Reset the profiler and controller to consistent initial samples, and
-explicitly update the callable's reference after reset. Controller still
-does not implicitly call user-defined reset or reference methods.
+Use a user-defined feedforward to compute a term such as
+`kv * velocity + ka * acceleration` in actuator output units. The Controller
+accounts for it together with PID in the final output limits and optional
+anti-windup. With an owned profiler, do not advance the profiler a second
+time. See [Controller](controller.md#optional-reference-profiling) for the
+optional reset and reference hooks. The standalone profiler can also be
+advanced explicitly when composing a different control architecture.
