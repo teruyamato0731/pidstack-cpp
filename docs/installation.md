@@ -25,8 +25,8 @@ application-specific compiler flags.
   User-defined components must satisfy their own documented contracts.
 
 Source and installation consumer checks also passed with CMake 3.21.4.
-Embedded hardware and target toolchains have not yet been independently
-verified.
+See [Cortex-M cost and link probes](../benchmarks/README.md) for the
+representative ARM GCC verification scope. Hardware execution is not verified.
 
 ## FetchContent
 
@@ -103,5 +103,6 @@ Use the headers directly or link `pidstack::pidstack` in a firmware CMake
 project. No HAL, RTOS, startup code, board support or toolchain file is
 provided. Choose CPU/FPU flags, linker settings and runtime libraries for
 your target. The caller provides the actual sampling period, measured values
-and actuator safety handling. Hardware execution, timing and final firmware
-flash/RAM usage have not yet been verified.
+and actuator safety handling. Cortex-M0+ and Cortex-M4F are covered by the representative
+[compile/link probe](../benchmarks/README.md). Hardware execution, timing and
+final firmware flash/RAM usage have not yet been verified.

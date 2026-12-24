@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+#MISE description="Verify Cortex-M builds and report controller object and linked sizes"
+
+set -euo pipefail
+
+cxx=${ARM_CXX:-arm-none-eabi-g++}
+size=${ARM_SIZE:-arm-none-eabi-size}
+nm=${ARM_NM:-arm-none-eabi-nm}
+out=${PIDSTACK_ARM_PROBE_DIR:-build/arm-probe}
+mkdir -p "$out"
+"$cxx" --version
+
+common=(-std=c++20 -fno-exceptions -fno-rtti -ffunction-sections -fdata-sections -Iinclude)
+methods=(basic slew ff slew_ff profile slew_profile ff_profile all)
+
+sections() {
+  "$size" -A "$1" | awk '
+    /^\.text/ { text += $2 }
+    /^\.rodata/ { ro += $2 }
+    /^\.data/ { data += $2 }
+    /^\.bss/ { bss += $2 }
+    END { printf "%d %d %d %d", text, ro, data, bss }
+  '
+}
+
+unexpected='(^|[[:space:]])(malloc|calloc|realloc|free|_Zn[a-zA-Z0-9_]+|_Zd[la][a-zA-Z0-9_]*|__cxa_throw|__gxx_personality_v0|__dynamic_cast)$'
+
+for target in m0plus m4f; do
+  if [[ "$target" = m0plus ]]; then
+    flags=(-mcpu=cortex-m0plus -mthumb -mfloat-abi=soft)
+  else
+    flags=(-mcpu=cortex-m4 -mthumb -mfpu=fpv4-sp-d16 -mfloat-abi=hard)
+  fi
+  for real in float double; do
+    real_flags=()
+    if [[ "$real" = double ]]; then
+      real_flags=(-DPIDSTACK_PROBE_DOUBLE)
+    fi
+    for opt in Os O2; do
+      for mode in "${!methods[@]}"; do
+        name="$out/$target-$real-$opt-${methods[$mode]}"
+        "$cxx" "${common[@]}" "${flags[@]}" "${real_flags[@]}" "-$opt" \
+          "-DPIDSTACK_PROBE_MODE=$mode" -c benchmarks/arm-probe.cpp -o "$name.o"
+        state_hex=$("$nm" -S --defined-only "$name.o" | awk '$NF == "pidstack_probe_state" {print $2}')
+        [[ "$state_hex" =~ ^[0-9a-fA-F]+$ ]]
+        state=$((16#$state_hex))
+        printf 'PIDSTACK_ARM %s %s %s %s %s %s\n' "$target" "$real" "$opt" "${methods[$mode]}" "$state" "$(sections "$name.o")"
+        "$cxx" "${common[@]}" "${flags[@]}" "-$opt" "$name.o" -nostdlib \
+          -Wl,--gc-sections,-e,pidstack_probe_entry \
+          -Wl,--start-group -lm -lc -lgcc -Wl,--end-group -o "$name.elf"
+        unresolved=$("$nm" -u "$name.elf")
+        if [[ -n "$unresolved" ]]; then
+          printf 'Unexpected unresolved symbols:\n%s\n' "$unresolved" >&2
+          exit 1
+        fi
+        defined=$("$nm" --defined-only "$name.elf")
+        if grep -Eq "$unexpected" <<< "$defined"; then
+          echo "Unexpected allocation, exception or RTTI helper" >&2
+          exit 1
+        fi
+        printf 'PIDSTACK_ARM_LINK %s %s %s %s %s %s\n' "$target" "$real" "$opt" "${methods[$mode]}" "$state" "$(sections "$name.elf")"
+      done
+    done
+  done
+done

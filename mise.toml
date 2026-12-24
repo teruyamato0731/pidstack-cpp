@@ -10,7 +10,7 @@ depends = ["build"]
 run = 'ctest --test-dir "${PIDSTACK_BUILD_DIR:-build}" --output-on-failure'
 
 [tasks.format]
-run = '''find include tests examples -type f \( -name '*.cpp' -o -name '*.hpp' \) -exec clang-format-22 -i {} +'''
+run = '''find include tests examples benchmarks -type f \( -name '*.cpp' -o -name '*.hpp' \) -exec clang-format-22 -i {} +'''
 
 [tasks."format:check"]
-run = '''find include tests examples -type f \( -name '*.cpp' -o -name '*.hpp' \) -exec clang-format-22 --dry-run --Werror {} +'''
+run = '''find include tests examples benchmarks -type f \( -name '*.cpp' -o -name '*.hpp' \) -exec clang-format-22 --dry-run --Werror {} +'''

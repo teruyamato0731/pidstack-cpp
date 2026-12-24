@@ -34,6 +34,22 @@ jobs:
             "$example"
           done
 
+  arm-cross:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@v5
+      - name: Install target toolchain and headers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gcc-arm-none-eabi libstdc++-arm-none-eabi-dev libnewlib-arm-none-eabi
+          dpkg-query -W gcc-arm-none-eabi libstdc++-arm-none-eabi-dev libnewlib-arm-none-eabi
+      - name: Cross-compile and link controller combinations
+        run: mise run bench:size
+
   format:
     runs-on: ubuntu-26.04
     permissions:
