@@ -31,3 +31,8 @@ See [installation](installation.md) for the supported integration methods and
 
 The [numerical contract](numerical-contract.md) records the implemented
 algorithm and lifecycle behavior.
+
+## Embedded verification
+
+See [Cortex-M cost and link probe](../benchmarks/README.md) for the
+`mise run bench:size` task and its scope.
