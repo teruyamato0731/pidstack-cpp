@@ -61,13 +61,14 @@ class Pid {
 
   // Preconditions: finite samples, positive finite seconds, valid output
   // bounds, and representable arithmetic.
-  auto update(T target, T measurement, T dt, Range<T> bounds = {}) noexcept -> T {
+  auto update(T target, T measurement, T dt, Range<T> bounds = {}) noexcept
+      -> T {
     return update_impl<false>(target, measurement, dt, bounds, T{});
   }
 
   template <class Rep, class Period>
   auto update(T target, T measurement, std::chrono::duration<Rep, Period> dt,
-           Range<T> bounds = {}) noexcept -> T {
+              Range<T> bounds = {}) noexcept -> T {
     return update(target, measurement, std::chrono::duration<T>(dt).count(),
                   bounds);
   }
@@ -76,7 +77,8 @@ class Pid {
   friend struct detail::PidAccess;
 
   template <bool WithFeedforward>
-  auto update_impl(T target, T measurement, T dt, Range<T> bounds, T ff) noexcept -> T {
+  auto update_impl(T target, T measurement, T dt, Range<T> bounds,
+                   T ff) noexcept -> T {
     const auto total = [&](T feedback) noexcept {
       if constexpr (WithFeedforward)
         return feedback + ff;
@@ -125,7 +127,8 @@ namespace detail {
 struct PidAccess {
   template <std::floating_point T, AntiWindup Aw>
   static auto update_with_feedforward(Pid<T, Aw>& pid, T target, T measurement,
-                                   T dt, Range<T> bounds, T ff) noexcept -> T {
+                                      T dt, Range<T> bounds, T ff) noexcept
+      -> T {
     return pid.template update_impl<true>(target, measurement, dt, bounds, ff);
   }
 };

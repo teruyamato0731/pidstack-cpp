@@ -91,8 +91,8 @@ class TrapezoidalProfiler {
   }
 
   template <class Rep, class Period>
-  auto update(T goal,
-                        std::chrono::duration<Rep, Period> dt) noexcept -> reference_type {
+  auto update(T goal, std::chrono::duration<Rep, Period> dt) noexcept
+      -> reference_type {
     return update(goal, std::chrono::duration<T>(dt).count());
   }
 

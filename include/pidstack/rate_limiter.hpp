@@ -13,7 +13,8 @@ struct RateLimiterConfig {
   T rise_rate{};
   T fall_rate{};
 
-  [[nodiscard]] static constexpr auto symmetric(T rate) noexcept -> RateLimiterConfig {
+  [[nodiscard]] static constexpr auto symmetric(T rate) noexcept
+      -> RateLimiterConfig {
     return {rate, rate};
   }
 };

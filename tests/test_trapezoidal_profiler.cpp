@@ -125,7 +125,7 @@ struct ReferencePlan {
   long double sign, a, u, peak, t1, t2, t3, origin, goal;
 
   static auto Make(long double x, long double v, long double goal,
-                            long double limit, long double a) -> ReferencePlan {
+                   long double limit, long double a) -> ReferencePlan {
     const long double brake = std::copysign(v * v / (2 * a), v);
     const long double d = goal - x;
     const long double sign = (d < brake || (d == brake && v < 0)) ? -1 : 1;

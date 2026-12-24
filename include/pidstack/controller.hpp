@@ -130,7 +130,8 @@ class Controller {
     return feedforward_;
   }
 
-  [[nodiscard]] constexpr auto feedforward() const noexcept -> const Feedforward&
+  [[nodiscard]] constexpr auto feedforward() const noexcept
+      -> const Feedforward&
     requires(has_feedforward)
   {
     return feedforward_;
@@ -217,7 +218,8 @@ class Controller {
   }
 
   template <class Rep, class Period>
-  auto update(T measurement, std::chrono::duration<Rep, Period> dt) noexcept -> T {
+  auto update(T measurement, std::chrono::duration<Rep, Period> dt) noexcept
+      -> T {
     return update(measurement, std::chrono::duration<T>(dt).count());
   }
 
@@ -256,7 +258,7 @@ class Controller {
   }
 
   auto update_command(T reference_target, T measurement, T dt,
-                   Range<T> effective) noexcept -> T {
+                      Range<T> effective) noexcept -> T {
     if constexpr (has_feedforward) {
       const T ff = std::invoke(feedforward_, T{reference_target}, T{dt});
       return detail::PidAccess::update_with_feedforward(
@@ -269,7 +271,8 @@ class Controller {
   using OutputRateState = std::conditional_t<has_output_slew, RateLimiter<T>,
                                              detail::UnconstrainedOutputRate>;
 
-  static constexpr auto make_output_rate(config_type c) noexcept -> OutputRateState {
+  static constexpr auto make_output_rate(config_type c) noexcept
+      -> OutputRateState {
     if constexpr (has_output_slew) {
       return OutputRateState{c.output_rate};
     } else {
@@ -315,8 +318,8 @@ class ControllerBuilder {
   explicit constexpr ControllerBuilder(config_type config) noexcept
       : config_(config) {}
 
-  [[nodiscard]] constexpr auto with_pid(
-      PidConfig<T> pid) const noexcept -> ControllerBuilder {
+  [[nodiscard]] constexpr auto with_pid(PidConfig<T> pid) const noexcept
+      -> ControllerBuilder {
     auto next = config_;
     next.pid = pid;
     return ControllerBuilder{next};
