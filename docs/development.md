@@ -29,5 +29,5 @@ mise run check:package
 See [installation](installation.md) for the supported integration methods and
 [examples](../examples/README.md) for standalone examples.
 
-The [initial specification](specification.md) records the intended design
-and deferred features.
+The [numerical contract](numerical-contract.md) records the implemented
+algorithm and lifecycle behavior.

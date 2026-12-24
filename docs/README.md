@@ -5,6 +5,7 @@
 - [Installation](installation.md): CMake and direct header integration.
 - [Usage](usage.md): choose a control component, initialize and update it.
 - [API reference](api.md): types, operations, configuration and preconditions.
+- [Numerical contract](numerical-contract.md): algorithms, constraints and lifecycle.
 - [Examples](../examples/README.md): complete runnable programs.
 
 ## Component reference
@@ -17,6 +18,5 @@
 ## Developing pidstack
 
 - [Development](development.md): build, tests, formatting and package checks.
-- [Initial specification](specification.md): design scope and deferred features.
 
 Return to the [project README](../README.md).

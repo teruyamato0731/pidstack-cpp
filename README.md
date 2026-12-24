@@ -63,7 +63,8 @@ optional components.
 
 - [Installation](docs/installation.md): integrate pidstack in your project.
 - [Usage](docs/usage.md): choose a PID or Controller and compose components.
-- [API reference](docs/api.md): type and member reference, including numerical contracts.
+- [API reference](docs/api.md): type and member reference.
+- [Numerical contract](docs/numerical-contract.md): control algorithms and behavior.
 - [Examples](examples/README.md): complete runnable programs.
 - [All documentation](docs/README.md): developer guides and specification.
 

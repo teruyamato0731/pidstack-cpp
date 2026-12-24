@@ -52,7 +52,7 @@ auto update(T measurement, T dt) -> T;
 
 The stateful types expose `config_type`, construction from configuration,
 `validate(config)`, `config()`, `configure(config)` and component-specific
-`reset(...)` operations. See the [shared contract](components.md#shared-contract)
+`reset(...)` operations. See the [numerical contract](numerical-contract.md), [shared contract](components.md#shared-contract)
 and individual pages above for required inputs and state-retention rules.
 
 `AntiWindup::none` is the default; select
