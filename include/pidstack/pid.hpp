@@ -35,17 +35,17 @@ class Pid {
   // Precondition: validate(config) is true.
   explicit constexpr Pid(config_type config = {}) noexcept : config_(config) {}
 
-  [[nodiscard]] static bool validate(config_type c) noexcept {
+  [[nodiscard]] static auto validate(config_type c) noexcept -> bool {
     return std::isfinite(c.kp) && std::isfinite(c.ki) && std::isfinite(c.kd) &&
            std::isfinite(c.beta) && std::isfinite(c.gamma) &&
            std::isfinite(c.tau_d) && c.tau_d >= T{};
   }
 
-  [[nodiscard]] constexpr config_type config() const noexcept {
+  [[nodiscard]] constexpr auto config() const noexcept -> config_type {
     return config_;
   }
 
-  bool configure(config_type c) noexcept {
+  auto configure(config_type c) noexcept -> bool {
     if (!validate(c)) return false;
     if (c.ki == T{}) integral_ = T{};
     config_ = c;
@@ -61,13 +61,13 @@ class Pid {
 
   // Preconditions: finite samples, positive finite seconds, valid output
   // bounds, and representable arithmetic.
-  T update(T target, T measurement, T dt, Range<T> bounds = {}) noexcept {
+  auto update(T target, T measurement, T dt, Range<T> bounds = {}) noexcept -> T {
     return update_impl<false>(target, measurement, dt, bounds, T{});
   }
 
   template <class Rep, class Period>
-  T update(T target, T measurement, std::chrono::duration<Rep, Period> dt,
-           Range<T> bounds = {}) noexcept {
+  auto update(T target, T measurement, std::chrono::duration<Rep, Period> dt,
+           Range<T> bounds = {}) noexcept -> T {
     return update(target, measurement, std::chrono::duration<T>(dt).count(),
                   bounds);
   }
@@ -76,7 +76,7 @@ class Pid {
   friend struct detail::PidAccess;
 
   template <bool WithFeedforward>
-  T update_impl(T target, T measurement, T dt, Range<T> bounds, T ff) noexcept {
+  auto update_impl(T target, T measurement, T dt, Range<T> bounds, T ff) noexcept -> T {
     const auto total = [&](T feedback) noexcept {
       if constexpr (WithFeedforward)
         return feedback + ff;
@@ -124,8 +124,8 @@ namespace detail {
 // argument in the public Pid API or duplicating the PID/AW kernel.
 struct PidAccess {
   template <std::floating_point T, AntiWindup Aw>
-  static T update_with_feedforward(Pid<T, Aw>& pid, T target, T measurement,
-                                   T dt, Range<T> bounds, T ff) noexcept {
+  static auto update_with_feedforward(Pid<T, Aw>& pid, T target, T measurement,
+                                   T dt, Range<T> bounds, T ff) noexcept -> T {
     return pid.template update_impl<true>(target, measurement, dt, bounds, ff);
   }
 };

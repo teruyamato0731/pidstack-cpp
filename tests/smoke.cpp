@@ -12,7 +12,7 @@ struct smoke_type {
 static_assert(std::is_same_v<pidstack::smoke_type<float>::value_type, float>);
 static_assert(std::is_same_v<pidstack::smoke_type<double>::value_type, double>);
 
-int main() {
+auto main() -> int {
   constexpr bool cxx20 = (__cplusplus >= 202002L);
   if (!cxx20) return 1;
   pidstack::Range<double> amplitude{-1.0, 1.0};

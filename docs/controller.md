@@ -87,7 +87,7 @@ struct VelocityFF {
     double ka = 0.1;
     double acceleration = 0.0;
 
-    double operator()(double target, double /*dt*/) const noexcept {
+    auto operator()(double target, double /*dt*/) const noexcept -> double {
         return kv * target + ka * acceleration;
     }
 };
@@ -135,7 +135,7 @@ struct MotionFF {
         v = ref.velocity;
         a = ref.acceleration;
     }
-    double operator()(double /*position*/, double /*dt*/) const noexcept {
+    auto operator()(double /*position*/, double /*dt*/) const noexcept -> double {
         return 0.5 * v + 0.125 * a;
     }
 };

@@ -33,19 +33,19 @@ class TrapezoidalProfiler {
   explicit constexpr TrapezoidalProfiler(config_type config = {}) noexcept
       : config_(config) {}
 
-  [[nodiscard]] static bool validate(config_type config) noexcept {
+  [[nodiscard]] static auto validate(config_type config) noexcept -> bool {
     return std::isfinite(config.max_velocity) &&
            std::isfinite(config.max_acceleration) &&
            config.max_velocity > T{} && config.max_acceleration > T{};
   }
 
-  [[nodiscard]] constexpr config_type config() const noexcept {
+  [[nodiscard]] constexpr auto config() const noexcept -> config_type {
     return config_;
   }
 
   // A tighter limit may be incompatible with the current reference velocity.
   // Reject it without modifying the configuration or the active profile.
-  bool configure(config_type config) noexcept {
+  auto configure(config_type config) noexcept -> bool {
     if (!validate(config) ||
         std::abs(reference_.velocity) > config.max_velocity)
       return false;
@@ -61,14 +61,14 @@ class TrapezoidalProfiler {
     elapsed_ = unplanned_elapsed;
   }
 
-  [[nodiscard]] constexpr reference_type reference() const noexcept {
+  [[nodiscard]] constexpr auto reference() const noexcept -> reference_type {
     return reference_;
   }
 
   // Preconditions: finite goal, finite positive seconds, valid configuration,
   // and representable intermediate arithmetic. Acceleration is right-continuous
   // at phase boundaries; it is zero once the terminal state is reached.
-  reference_type update(T goal, T dt) noexcept {
+  auto update(T goal, T dt) noexcept -> reference_type {
     if (elapsed_ == unplanned_elapsed || goal != plan_.goal) {
       plan_ = make_plan(goal);
       elapsed_ = T{};
@@ -91,8 +91,8 @@ class TrapezoidalProfiler {
   }
 
   template <class Rep, class Period>
-  reference_type update(T goal,
-                        std::chrono::duration<Rep, Period> dt) noexcept {
+  auto update(T goal,
+                        std::chrono::duration<Rep, Period> dt) noexcept -> reference_type {
     return update(goal, std::chrono::duration<T>(dt).count());
   }
 
@@ -109,7 +109,7 @@ class TrapezoidalProfiler {
     T end_time{};
   };
 
-  Plan make_plan(T goal) const noexcept {
+  auto make_plan(T goal) const noexcept -> Plan {
     const T a = config_.max_acceleration;
     const T v = config_.max_velocity;
     const T delta = goal - reference_.position;
@@ -149,7 +149,7 @@ class TrapezoidalProfiler {
             end_cruise + peak / a};
   }
 
-  reference_type sample(T t) const noexcept {
+  auto sample(T t) const noexcept -> reference_type {
     const T a = config_.max_acceleration;
     const auto& p = plan_;
     // The signed peak encodes the direction without another stored scalar.

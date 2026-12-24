@@ -3,7 +3,7 @@
 #include <cstddef>
 #include <pidstack/pidstack.hpp>
 
-int main() {
+auto main() -> int {
   using namespace std::chrono_literals;
 
   pidstack::RateLimiter<double> reference(
