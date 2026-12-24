@@ -37,3 +37,28 @@ The section sums are not final firmware flash/RAM size, worst-case stack or
 execution time. Compiler runtime helpers and hardware/software floating
 point can differ between targets. Measure the actual firmware and control
 loop when timing and memory budgets matter.
+
+## Initial ARM measurement
+
+[CI run 51536846722](https://github.com/teruyamato0731/pidstack-cpp/actions/runs/51536846722),
+Ubuntu 26.04, ARM GCC 14.2.1 (package `15:14.2.rel1-1`),
+newlib `4.6.0.20260123-1`. All 64 compile and link combinations passed.
+The following are linked `-Os` binary32 results (bytes):
+
+| Components | State | M0+ text | M0+ rodata | M0+ data+bss | M4F text | M4F rodata | M4F data+bss |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| basic | 52 | 8576 | 124 | 52 | 412 | 0 | 52 |
+| slew | 64 | 8676 | 124 | 64 | 496 | 0 | 64 |
+| ff | 56 | 8600 | 124 | 56 | 428 | 0 | 56 |
+| slew + ff | 68 | 8700 | 124 | 68 | 512 | 0 | 68 |
+| profile | 108 | 9704 | 132 | 724 | 1172 | 0 | 724 |
+| slew + profile | 120 | 9812 | 132 | 732 | 1284 | 0 | 732 |
+| ff + profile | 124 | 9756 | 132 | 740 | 1216 | 0 | 740 |
+| all | 136 | 9876 | 132 | 748 | 1296 | 0 | 748 |
+
+The all-component binary64 state is 272 bytes (basic: 104 bytes) on both
+architectures. Its linked M4F text is 5,336 bytes (basic: 3,152 bytes).
+The software-floating-point target includes arithmetic helpers; the linked
+profiled cases also include additional C/math runtime data, beyond their
+Controller state. These sections are not a standalone estimate of total
+application RAM or flash. No target latency is measured.
