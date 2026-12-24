@@ -14,7 +14,7 @@ mise run format
 mise run format:check
 ```
 
-Formatting requires clang-format 22. CI checks formatting and can post suggested fixes on same-repository pull requests.
+Formatting requires clang-format 22. CI checks formatting and can post suggested fixes on same-repository pull requests. Use trailing return types for explicit non-void function return types; keep `void` and deduced `auto` as-is.
 
 Or build and test without mise:
 

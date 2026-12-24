@@ -13,7 +13,8 @@ struct RateLimiterConfig {
   T rise_rate{};
   T fall_rate{};
 
-  [[nodiscard]] static constexpr RateLimiterConfig symmetric(T rate) noexcept {
+  [[nodiscard]] static constexpr auto symmetric(T rate) noexcept
+      -> RateLimiterConfig {
     return {rate, rate};
   }
 };
@@ -27,16 +28,16 @@ class RateLimiter {
   explicit constexpr RateLimiter(config_type config = {}) noexcept
       : config_(config) {}
 
-  [[nodiscard]] static bool validate(config_type config) noexcept {
+  [[nodiscard]] static auto validate(config_type config) noexcept -> bool {
     return std::isfinite(config.rise_rate) && std::isfinite(config.fall_rate) &&
            config.rise_rate >= T{} && config.fall_rate >= T{};
   }
 
-  [[nodiscard]] constexpr config_type config() const noexcept {
+  [[nodiscard]] constexpr auto config() const noexcept -> config_type {
     return config_;
   }
 
-  bool configure(config_type config) noexcept {
+  auto configure(config_type config) noexcept -> bool {
     if (!validate(config)) return false;
     config_ = config;
     return true;
@@ -47,23 +48,23 @@ class RateLimiter {
 
   // Nonmutating query. Precondition: finite positive dt (seconds),
   // finite and representable rate products and interval endpoints.
-  [[nodiscard]] constexpr Range<T> reachable(T dt) const noexcept {
+  [[nodiscard]] constexpr auto reachable(T dt) const noexcept -> Range<T> {
     return {value_ - config_.fall_rate * dt, value_ + config_.rise_rate * dt};
   }
 
   template <class Rep, class Period>
-  [[nodiscard]] Range<T> reachable(
-      std::chrono::duration<Rep, Period> dt) const noexcept {
+  [[nodiscard]] auto reachable(
+      std::chrono::duration<Rep, Period> dt) const noexcept -> Range<T> {
     return reachable(std::chrono::duration<T>(dt).count());
   }
 
   // Precondition: finite input and valid reachable(dt).
-  constexpr T update(T x, T dt) noexcept {
+  constexpr auto update(T x, T dt) noexcept -> T {
     return value_ = reachable(dt).clamp(x);
   }
 
   template <class Rep, class Period>
-  T update(T x, std::chrono::duration<Rep, Period> dt) noexcept {
+  auto update(T x, std::chrono::duration<Rep, Period> dt) noexcept -> T {
     return update(x, std::chrono::duration<T>(dt).count());
   }
 

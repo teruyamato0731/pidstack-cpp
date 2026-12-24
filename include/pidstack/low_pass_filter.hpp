@@ -21,15 +21,15 @@ class LowPassFilter {
   explicit constexpr LowPassFilter(config_type config = {}) noexcept
       : config_(config) {}
 
-  [[nodiscard]] static bool validate(config_type config) noexcept {
+  [[nodiscard]] static auto validate(config_type config) noexcept -> bool {
     return std::isfinite(config.tau) && config.tau >= T{};
   }
 
-  [[nodiscard]] constexpr config_type config() const noexcept {
+  [[nodiscard]] constexpr auto config() const noexcept -> config_type {
     return config_;
   }
 
-  bool configure(config_type config) noexcept {
+  auto configure(config_type config) noexcept -> bool {
     if (!validate(config)) return false;
     config_ = config;
     return true;
@@ -40,7 +40,7 @@ class LowPassFilter {
 
   // Precondition: finite x, finite positive dt in seconds and representable
   // intermediates/result. No per-cycle validation or hidden clamping.
-  T update(T x, T dt) noexcept {
+  auto update(T x, T dt) noexcept -> T {
     const T tau = config_.tau;
     if (tau == T{}) return value_ = x;
     // Compute the smaller weight directly to avoid rounding it away.
@@ -53,7 +53,7 @@ class LowPassFilter {
   }
 
   template <class Rep, class Period>
-  T update(T x, std::chrono::duration<Rep, Period> dt) noexcept {
+  auto update(T x, std::chrono::duration<Rep, Period> dt) noexcept -> T {
     return update(x, std::chrono::duration<T>(dt).count());
   }
 

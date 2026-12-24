@@ -9,7 +9,7 @@ namespace pidstack {
 namespace detail {
 
 template <std::floating_point T>
-T backward_euler_difference(T delta, T previous, T tau, T dt) noexcept {
+auto backward_euler_difference(T delta, T previous, T tau, T dt) noexcept -> T {
   if (tau == T{}) return delta / dt;
   // Avoid forming delta/dt and tau+dt for the filtered case.
   const T scale = std::max(tau, dt);
@@ -34,15 +34,15 @@ class Differentiator {
   explicit constexpr Differentiator(config_type config = {}) noexcept
       : config_(config) {}
 
-  [[nodiscard]] static bool validate(config_type config) noexcept {
+  [[nodiscard]] static auto validate(config_type config) noexcept -> bool {
     return std::isfinite(config.tau) && config.tau >= T{};
   }
 
-  [[nodiscard]] constexpr config_type config() const noexcept {
+  [[nodiscard]] constexpr auto config() const noexcept -> config_type {
     return config_;
   }
 
-  bool configure(config_type config) noexcept {
+  auto configure(config_type config) noexcept -> bool {
     if (!validate(config)) return false;
     config_ = config;
     return true;
@@ -57,7 +57,7 @@ class Differentiator {
   // Backward Euler: q = (tau*q_prev + x - x_prev) / (tau + dt).
   // Precondition: finite x; finite positive dt (seconds); representable
   // input difference, intermediate terms and result.
-  T update(T x, T dt) noexcept {
+  auto update(T x, T dt) noexcept -> T {
     derivative_ = detail::backward_euler_difference(x - previous_, derivative_,
                                                     config_.tau, dt);
     previous_ = x;
@@ -65,7 +65,7 @@ class Differentiator {
   }
 
   template <class Rep, class Period>
-  T update(T x, std::chrono::duration<Rep, Period> dt) noexcept {
+  auto update(T x, std::chrono::duration<Rep, Period> dt) noexcept -> T {
     return update(x, std::chrono::duration<T>(dt).count());
   }
 

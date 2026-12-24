@@ -14,12 +14,12 @@ struct MotionFeedforward {
     acceleration = ref.acceleration;
   }
 
-  double operator()(double /*target*/, double /*dt*/) const noexcept {
+  auto operator()(double /*target*/, double /*dt*/) const noexcept -> double {
     return kv * velocity + ka * acceleration;
   }
 };
 
-int main() {
+auto main() -> int {
   using namespace std::chrono_literals;
   using namespace pidstack;
 

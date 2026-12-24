@@ -124,8 +124,8 @@ TYPED_TEST(ProfilerTest, InvalidConfiguration) {
 struct ReferencePlan {
   long double sign, a, u, peak, t1, t2, t3, origin, goal;
 
-  static ReferencePlan Make(long double x, long double v, long double goal,
-                            long double limit, long double a) {
+  static auto Make(long double x, long double v, long double goal,
+                   long double limit, long double a) -> ReferencePlan {
     const long double brake = std::copysign(v * v / (2 * a), v);
     const long double d = goal - x;
     const long double sign = (d < brake || (d == brake && v < 0)) ? -1 : 1;
@@ -151,7 +151,7 @@ struct ReferencePlan {
     return {sign, a, u, peak, (peak - u) / a, cruise, peak / a, x, goal};
   }
 
-  pidstack::ProfileReference<long double> At(long double t) const {
+  auto At(long double t) const -> pidstack::ProfileReference<long double> {
     if (t >= t1 + t2 + t3) return {goal, 0, 0};
     const long double first = std::min(t, t1);
     long double x = u * first + a * first * first / 2;

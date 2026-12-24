@@ -159,7 +159,7 @@ struct StatefulFeedforward {
   double elapsed = 0;
   int calls = 0;
 
-  double operator()(double target, double dt) noexcept {
+  auto operator()(double target, double dt) noexcept -> double {
     ++calls;
     last_target = target;
     elapsed += dt;
@@ -202,7 +202,7 @@ TEST(Controller, FeedforwardOwnsStateAndUsesTargetAndSeconds) {
   EXPECT_EQ(controller.feedforward().calls, 3);
 }
 
-double VelocityFeedforward(double target, double dt) noexcept {
+auto VelocityFeedforward(double target, double dt) noexcept -> double {
   return target * dt;
 }
 
@@ -231,7 +231,7 @@ struct MoveOnlyFeedforward {
   explicit MoveOnlyFeedforward(double value) noexcept : value(value) {}
   MoveOnlyFeedforward(MoveOnlyFeedforward&&) noexcept = default;
   MoveOnlyFeedforward(const MoveOnlyFeedforward&) = delete;
-  double operator()(double, double) noexcept { return value; }
+  auto operator()(double, double) noexcept -> double { return value; }
   double value;
 };
 
@@ -257,7 +257,7 @@ TEST(Controller, FeedforwardConsumesIntegralHeadroomAndCanRelieveSaturation) {
   // callable, so use the accessor with an explicitly mutable state.
   struct Constant {
     double value;
-    double operator()(double, double) const noexcept { return value; }
+    auto operator()(double, double) const noexcept -> double { return value; }
   };
   auto controller = controller_builder<double>()
                         .with_pid({.ki = 1})
@@ -307,7 +307,7 @@ void CheckFeedforwardComposition() {
 
   struct Feedforward {
     T value{};
-    T operator()(T, T) noexcept { return value; }
+    auto operator()(T, T) noexcept -> T { return value; }
   };
   ControllerConfig<T, Rate> config{.pid = cfg};
   if constexpr (Rate == OutputRate::slew) config.output_rate = {T(2), T(3)};
@@ -427,7 +427,7 @@ struct ProfileFeedforward {
     ++references;
   }
 
-  T operator()(T r, T dt) noexcept {
+  auto operator()(T r, T dt) noexcept -> T {
     ++calls;
     target = r;
     period = dt;
@@ -485,12 +485,12 @@ TEST(Controller, DeducesProfilerAndSupportsArbitraryFeedforward) {
 }
 
 struct ThrowingReset {
-  double operator()(double, double) noexcept { return 0; }
+  auto operator()(double, double) noexcept -> double { return 0; }
   void reset() {}
 };
 
 struct ThrowingReference {
-  double operator()(double, double) noexcept { return 0; }
+  auto operator()(double, double) noexcept -> double { return 0; }
   void set_reference(const pidstack::ProfileReference<double>&) {}
 };
 
