@@ -26,6 +26,7 @@ const auto command = pid.update(1.0, 0.2, 0.01, {-1.0, 1.0});
 The parameters are target, measurement, sampling period (seconds) and
 optional command bounds. Supply bounds in command units that reflect the intended actuator limits.
 External actuator rejection or additional limiting is not handled automatically.
+See the [standalone PID example](../examples/pid.cpp).
 
 ## Controller
 
@@ -59,11 +60,15 @@ through an optional `set_reference` hook. The controller clips the total
 PID plus feedforward command; partial integration considers the same
 effective limits.
 
-See [Controller](controller.md#user-defined-feedforward) and the
+See [Controller](controller.md#user-defined-feedforward), the
+[feedforward and final slew example](../examples/feedforward.cpp), and the
 [profiled feedforward example](../examples/profiled_feedforward.cpp).
 Reference slew and measurement filtering can be manually composed using
 standalone components, as shown in [controller composition](../examples/controller_composition.cpp).
 For separate position and velocity loops see [cascade](../examples/cascade.cpp).
+Standalone [filters](../examples/filters.cpp), [rate limiter](../examples/rate_limiter.cpp)
+and [trapezoidal profile](../examples/trapezoidal_profile.cpp) examples show
+how to use the corresponding components independently.
 
 ## Initialization and retuning
 
