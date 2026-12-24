@@ -31,7 +31,8 @@ The [initial specification](docs/specification.md) describes the intended behavi
 ## Examples
 
 The [runnable examples](examples/) demonstrate input-stage composition and
-position/velocity cascade control with external feedforward. Build them
+position/velocity cascade control with external feedforward, and an analytic
+profile with velocity/acceleration feedforward. Build them
 without downloading GoogleTest:
 
 ```sh

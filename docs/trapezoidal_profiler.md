@@ -58,16 +58,23 @@ small steps may repeat the same representable sample.
 
 ## Feedforward composition
 
-For example, an external loop may calculate a feedforward command from the
-generated velocity and acceleration:
+The [profiled feedforward example](../examples/profiled_feedforward.cpp)
+uses the generated position as the Controller target and passes the
+velocity and acceleration to the owned callable. The user-defined
+`set_reference` method only stores the two values it needs.
 
 ```cpp
 const auto ref = profiler.update(goal, dt);
-const auto ff = kv * ref.velocity + ka * ref.acceleration;
-// Set ref.position as the PID reference and compose ff with the actuator
-// command using the chosen controller/anti-windup configuration.
+controller.set_target(ref.position);
+controller.feedforward().set_reference(ref);
+const auto command = controller.update(measured_position, dt);
 ```
 
-This PR does not change Controller's callable contract or prescribe an
-automatic lifecycle for user-defined feedforward. A later integration can
-compose this standalone reference generator without fabricating derivatives.
+The callable computes `kv * velocity + ka * acceleration` in actuator
+output units. Controller applies its amplitude/slew limits and selected
+anti-windup policy to the total PID + FF command. No numerical
+differentiation of the profile is necessary.
+
+Reset the profiler and controller to consistent initial samples, and
+explicitly update the callable's reference after reset. Controller still
+does not implicitly call user-defined reset or reference methods.
