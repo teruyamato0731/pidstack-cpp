@@ -16,12 +16,37 @@ namespace detail {
 
 struct UnconstrainedOutputRate {};
 struct NoFeedforward {};
+struct NoProfiler {};
+
+template <class F>
+concept ResetHook = !requires(F& f) { f.reset(); } || requires(F& f) {
+  { f.reset() } noexcept -> std::same_as<void>;
+};
+
+template <class F, class R>
+concept ReferenceHook = !requires(F& f, const R& r) { f.set_reference(r); } ||
+                        requires(F& f, const R& r) {
+                          { f.set_reference(r) } noexcept -> std::same_as<void>;
+                        };
+
+template <class P, class T>
+concept ProfilerFor =
+    std::is_object_v<P> && std::is_nothrow_move_constructible_v<P> &&
+    std::is_nothrow_destructible_v<P> && requires(P& p, T x, T dt) {
+      typename P::reference_type;
+      { p.update(x, dt) } noexcept -> std::same_as<typename P::reference_type>;
+      {
+        std::as_const(p).reference()
+      } noexcept -> std::same_as<typename P::reference_type>;
+      { p.reset(x, x) } noexcept -> std::same_as<void>;
+      requires std::same_as<decltype(p.reference().position), T>;
+    };
 
 template <class F, class T>
 concept FeedforwardFor =
     std::is_object_v<F> && std::is_nothrow_move_constructible_v<F> &&
     std::is_nothrow_destructible_v<F> &&
-    std::is_nothrow_invocable_r_v<T, F&, T, T>;
+    std::is_nothrow_invocable_r_v<T, F&, T, T> && ResetHook<F>;
 
 }  // namespace detail
 
@@ -45,33 +70,46 @@ struct ControllerConfig<T, OutputRate::slew> {
 
 template <std::floating_point T, AntiWindup Aw = AntiWindup::none,
           OutputRate Rate = OutputRate::none,
-          class Feedforward = detail::NoFeedforward>
-  requires((Rate == OutputRate::none || Rate == OutputRate::slew) &&
-           (std::same_as<Feedforward, detail::NoFeedforward> ||
-            detail::FeedforwardFor<Feedforward, T>))
+          class Feedforward = detail::NoFeedforward,
+          class Profiler = detail::NoProfiler>
+  requires(
+      (Rate == OutputRate::none || Rate == OutputRate::slew) &&
+      (std::same_as<Feedforward, detail::NoFeedforward> ||
+       detail::FeedforwardFor<Feedforward, T>) &&
+      (std::same_as<Profiler, detail::NoProfiler> ||
+       (detail::ProfilerFor<Profiler, T> &&
+        detail::ReferenceHook<Feedforward, typename Profiler::reference_type>)))
 class Controller {
   static constexpr bool has_output_slew = Rate == OutputRate::slew;
   static constexpr bool has_feedforward =
       !std::same_as<Feedforward, detail::NoFeedforward>;
+  static constexpr bool has_profiler =
+      !std::same_as<Profiler, detail::NoProfiler>;
+
+  struct ConstructTag {};
 
  public:
   using config_type = ControllerConfig<T, Rate>;
 
-  // Precondition: validate(config) is true.
+  // Precondition: validate(config) is true. An optional profiler is
+  // independently configured and owned, like the feedforward callable.
   explicit constexpr Controller(config_type config = {}) noexcept
-    requires std::same_as<Feedforward, detail::NoFeedforward>
-      : pid_(config.pid),
-        output_bounds_(config.output_bounds),
-        output_rate_(make_output_rate(config)),
-        feedforward_{} {}
+    requires(!has_feedforward && !has_profiler)
+      : Controller(config, {}, {}, ConstructTag{}) {}
 
-  // Own the callable; every update invokes it once with target and seconds.
   explicit constexpr Controller(config_type config, Feedforward ff) noexcept
-    requires(!std::same_as<Feedforward, detail::NoFeedforward>)
-      : pid_(config.pid),
-        output_bounds_(config.output_bounds),
-        output_rate_(make_output_rate(config)),
-        feedforward_(std::move(ff)) {}
+    requires(has_feedforward && !has_profiler)
+      : Controller(config, std::move(ff), {}, ConstructTag{}) {}
+
+  explicit constexpr Controller(config_type config, Profiler profiler) noexcept
+    requires(!has_feedforward && has_profiler)
+      : Controller(config, {}, std::move(profiler), ConstructTag{}) {}
+
+  explicit constexpr Controller(config_type config, Feedforward ff,
+                                Profiler profiler) noexcept
+    requires(has_feedforward && has_profiler)
+      : Controller(config, std::move(ff), std::move(profiler), ConstructTag{}) {
+  }
 
   [[nodiscard]] constexpr Feedforward& feedforward() noexcept
     requires(has_feedforward)
@@ -83,6 +121,18 @@ class Controller {
     requires(has_feedforward)
   {
     return feedforward_;
+  }
+
+  [[nodiscard]] constexpr Profiler& profiler() noexcept
+    requires(has_profiler)
+  {
+    return profiler_;
+  }
+
+  [[nodiscard]] constexpr const Profiler& profiler() const noexcept
+    requires(has_profiler)
+  {
+    return profiler_;
   }
 
   [[nodiscard]] static bool validate(config_type c) noexcept {
@@ -112,29 +162,44 @@ class Controller {
   // Precondition: finite target.
   constexpr void set_target(T target) noexcept { target_ = target; }
 
-  // Preconditions: finite samples and previous adopted output. With output
-  // rate limiting disabled, previous_output is ignored. FF state is untouched.
+  // With a profiler, seed the reference at the measured position and
+  // zero velocity; target remains the terminal goal. Otherwise seed the PID
+  // with the scalar target as before. A supported FF reset hook is called.
   constexpr void reset(T target = {}, T measurement = {},
                        T previous_output = {}) noexcept {
-    target_ = target;
-    pid_.reset(target, measurement);
-    if constexpr (has_output_slew) output_rate_.reset(previous_output);
+    reset_state(target, measurement, previous_output, T{});
+  }
+
+  // For a moving initial reference, velocity must satisfy the profiler's
+  // reset preconditions (e.g. |velocity| <= max_velocity).
+  constexpr void reset(T target, T measurement, T previous_output,
+                       T reference_velocity) noexcept
+    requires(has_profiler)
+  {
+    reset_state(target, measurement, previous_output, reference_velocity);
   }
 
   // Preconditions: finite measurement, valid configuration, positive finite
   // seconds and representable intermediate arithmetic. If present, FF must
   // produce a finite value and the total command must be representable.
   T update(T measurement, T dt) noexcept {
+    T reference_target = target_;
+    if constexpr (has_profiler) {
+      const auto ref = profiler_.update(target_, dt);
+      reference_target = ref.position;
+      set_feedforward_reference(ref);
+    }
     if constexpr (has_output_slew) {
       const auto effective =
           output_bounds_.constrain(output_rate_.reachable(dt));
-      const T adopted = update_command(measurement, dt, effective);
+      const T adopted =
+          update_command(reference_target, measurement, dt, effective);
       // The amplitude constraint may put the adopted output outside the
       // reachable interval. Do not clamp it into that interval a second time.
       output_rate_.reset(adopted);
       return adopted;
     } else {
-      return update_command(measurement, dt, output_bounds_);
+      return update_command(reference_target, measurement, dt, output_bounds_);
     }
   }
 
@@ -144,13 +209,47 @@ class Controller {
   }
 
  private:
-  T update_command(T measurement, T dt, Range<T> effective) noexcept {
-    if constexpr (has_feedforward) {
-      const T ff = std::invoke(feedforward_, T{target_}, T{dt});
-      return detail::PidAccess::update_with_feedforward(
-          pid_, target_, measurement, dt, effective, ff);
+  constexpr Controller(config_type config, Feedforward&& ff,
+                       Profiler&& profiler, ConstructTag) noexcept
+      : pid_(config.pid),
+        output_bounds_(config.output_bounds),
+        output_rate_(make_output_rate(config)),
+        feedforward_(std::move(ff)),
+        profiler_(std::move(profiler)) {}
+
+  template <class Ref>
+  constexpr void set_feedforward_reference(const Ref& ref) noexcept {
+    if constexpr (has_feedforward &&
+                  requires { feedforward_.set_reference(ref); }) {
+      feedforward_.set_reference(ref);
+    }
+  }
+
+  constexpr void reset_state(T target, T measurement, T previous_output,
+                             T reference_velocity) noexcept {
+    target_ = target;
+    if constexpr (has_feedforward && requires { feedforward_.reset(); }) {
+      feedforward_.reset();
+    }
+    if constexpr (has_profiler) {
+      profiler_.reset(measurement, reference_velocity);
+      const auto ref = profiler_.reference();
+      pid_.reset(ref.position, measurement);
+      set_feedforward_reference(ref);
     } else {
-      return pid_.update(target_, measurement, dt, effective);
+      pid_.reset(target, measurement);
+    }
+    if constexpr (has_output_slew) output_rate_.reset(previous_output);
+  }
+
+  T update_command(T reference_target, T measurement, T dt,
+                   Range<T> effective) noexcept {
+    if constexpr (has_feedforward) {
+      const T ff = std::invoke(feedforward_, T{reference_target}, T{dt});
+      return detail::PidAccess::update_with_feedforward(
+          pid_, reference_target, measurement, dt, effective, ff);
+    } else {
+      return pid_.update(reference_target, measurement, dt, effective);
     }
   }
 
@@ -169,8 +268,31 @@ class Controller {
   Range<T> output_bounds_;
   [[no_unique_address]] OutputRateState output_rate_;
   [[no_unique_address]] Feedforward feedforward_;
+  [[no_unique_address]] Profiler profiler_;
   T target_{};
 };
+
+template <std::floating_point T, OutputRate Rate>
+Controller(ControllerConfig<T, Rate>) -> Controller<T, AntiWindup::none, Rate>;
+
+// Prefer the established FF interpretation if an unusual type implements
+// both callable and profiler contracts. Explicit template arguments remain
+// available for that case.
+template <std::floating_point T, OutputRate Rate, class F>
+  requires detail::FeedforwardFor<F, T>
+Controller(ControllerConfig<T, Rate>, F)
+    -> Controller<T, AntiWindup::none, Rate, F>;
+
+template <std::floating_point T, OutputRate Rate, class P>
+  requires(detail::ProfilerFor<P, T> && !detail::FeedforwardFor<P, T>)
+Controller(ControllerConfig<T, Rate>, P)
+    -> Controller<T, AntiWindup::none, Rate, detail::NoFeedforward, P>;
+
+template <std::floating_point T, OutputRate Rate, class F, class P>
+  requires(detail::FeedforwardFor<F, T> && detail::ProfilerFor<P, T> &&
+           detail::ReferenceHook<F, typename P::reference_type>)
+Controller(ControllerConfig<T, Rate>, F, P)
+    -> Controller<T, AntiWindup::none, Rate, F, P>;
 
 template <std::floating_point T, OutputRate Rate>
 class ControllerBuilder {
@@ -215,6 +337,25 @@ class ControllerBuilder {
     requires detail::FeedforwardFor<Feedforward, T>
   [[nodiscard]] constexpr auto build(Feedforward ff) const noexcept {
     return Controller<T, Aw, Rate, Feedforward>{config_, std::move(ff)};
+  }
+
+  template <AntiWindup Aw = AntiWindup::none, class Profiler>
+    requires(detail::ProfilerFor<Profiler, T> &&
+             !detail::FeedforwardFor<Profiler, T>)
+  [[nodiscard]] constexpr auto build(Profiler profiler) const noexcept {
+    return Controller<T, Aw, Rate, detail::NoFeedforward, Profiler>{
+        config_, std::move(profiler)};
+  }
+
+  template <AntiWindup Aw = AntiWindup::none, class Feedforward, class Profiler>
+    requires(
+        detail::FeedforwardFor<Feedforward, T> &&
+        detail::ProfilerFor<Profiler, T> &&
+        detail::ReferenceHook<Feedforward, typename Profiler::reference_type>)
+  [[nodiscard]] constexpr auto build(Feedforward ff,
+                                     Profiler profiler) const noexcept {
+    return Controller<T, Aw, Rate, Feedforward, Profiler>{
+        config_, std::move(ff), std::move(profiler)};
   }
 
  private:
