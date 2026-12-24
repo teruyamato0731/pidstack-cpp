@@ -18,6 +18,7 @@
 ## Developing pidstack
 
 - [Development](development.md): build, tests, formatting and package checks.
+- [Release guide](release.md): prepare, publish and verify tagged archives.
 - [Cortex-M probes](../benchmarks/README.md): embedded compilation, linking and size measurement.
 
 Return to the [project README](../README.md).
