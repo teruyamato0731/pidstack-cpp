@@ -123,14 +123,14 @@ TEST(Controller, BulkModeIsExplicitAndFluentBuilderSelectsSlew) {
                           .with_output_bounds(limits)
                           .with_output_rate(rates);
   constexpr auto aw = AntiWindup::partial_integration;
-  static_assert(std::same_as<decltype(bulk.build<aw>()),
+  static_assert(std::same_as<decltype(bulk.with_anti_windup<aw>().build()),
                              Controller<double, aw, OutputRate::slew>>);
-  static_assert(
-      std::same_as<decltype(bulk.build<aw>()), decltype(fluent.build<aw>())>);
+  static_assert(std::same_as<decltype(bulk.with_anti_windup<aw>().build()),
+                             decltype(fluent.with_anti_windup<aw>().build())>);
   ASSERT_TRUE(bulk.validate());
   ASSERT_TRUE(fluent.validate());
-  auto a = bulk.build<aw>();
-  auto b = fluent.build<aw>();
+  auto a = bulk.with_anti_windup<aw>().build();
+  auto b = fluent.with_anti_windup<aw>().build();
   a.set_target(1);
   b.set_target(1);
   EXPECT_DOUBLE_EQ(a.update(0, 0.1), 0.2);
@@ -212,8 +212,10 @@ TEST(Controller, FeedforwardBuilderAndFunctionPointer) {
   auto ff = [gain = 2.0f](float target, float dt) noexcept {
     return gain * target * dt;
   };
-  auto controller =
-      controller_builder(config).build<AntiWindup::partial_integration>(ff);
+  auto controller = controller_builder(config)
+                        .with_anti_windup<AntiWindup::partial_integration>()
+                        .with_feedforward(ff)
+                        .build();
   static_assert(std::same_as<decltype(controller),
                              Controller<float, AntiWindup::partial_integration,
                                         OutputRate::slew, decltype(ff)>>);
@@ -236,15 +238,18 @@ struct MoveOnlyFeedforward {
 };
 
 TEST(Controller, SupportsMoveOnlyFeedforwardWithoutDefaultConstruction) {
-  auto controller = controller_builder<double>().build(MoveOnlyFeedforward{3});
+  auto controller = controller_builder<double>()
+                        .with_feedforward(MoveOnlyFeedforward{3})
+                        .build();
   EXPECT_DOUBLE_EQ(controller.update(0, 1), 3);
   controller.feedforward().value = 5;
   EXPECT_DOUBLE_EQ(controller.update(0, 1), 5);
 }
 
 template <class F>
-concept CanBuildFeedforward =
-    requires(F f) { controller_builder<double>().build(std::move(f)); };
+concept CanBuildFeedforward = requires(F f) {
+  controller_builder<double>().with_feedforward(std::move(f)).build();
+};
 
 static_assert(
     !CanBuildFeedforward<decltype([](double) noexcept { return 0; })>);
@@ -262,7 +267,9 @@ TEST(Controller, FeedforwardConsumesIntegralHeadroomAndCanRelieveSaturation) {
   auto controller = controller_builder<double>()
                         .with_pid({.ki = 1})
                         .with_output_bounds({-3, 3})
-                        .build<AntiWindup::partial_integration>(Constant{2});
+                        .with_anti_windup<AntiWindup::partial_integration>()
+                        .with_feedforward(Constant{2})
+                        .build();
   controller.set_target(2);
   EXPECT_DOUBLE_EQ(controller.update(0, 1), 3);
   EXPECT_DOUBLE_EQ(controller.update(0, 1), 3);
@@ -282,7 +289,9 @@ TEST(Controller, LargeFeedforwardDoesNotCollapseNarrowBounds) {
   auto controller = controller_builder<double>()
                         .with_pid({.ki = 1})
                         .with_output_bounds({-1, 1})
-                        .build<AntiWindup::partial_integration>(ff);
+                        .with_anti_windup<AntiWindup::partial_integration>()
+                        .with_feedforward(ff)
+                        .build();
   controller.set_target(1e20);
   EXPECT_DOUBLE_EQ(controller.update(0, 1), 1);
   controller.set_target(-1e20);
@@ -311,8 +320,10 @@ void CheckFeedforwardComposition() {
   };
   ControllerConfig<T, Rate> config{.pid = cfg};
   if constexpr (Rate == OutputRate::slew) config.output_rate = {T(2), T(3)};
-  auto controller =
-      controller_builder(config).template build<Aw>(Feedforward{});
+  auto controller = controller_builder(config)
+                        .template with_anti_windup<Aw>()
+                        .with_feedforward(Feedforward{})
+                        .build();
   controller.reset();
 
   long double integral = 0;
@@ -450,11 +461,16 @@ TEST(Controller, DeducesProfilerAndSupportsArbitraryFeedforward) {
   static_assert(!HasFeedforward<decltype(plain)>);
   static_assert(std::same_as<decltype(std::as_const(plain).profiler()),
                              const TrapezoidalProfiler<double>&>);
-  static_assert(std::same_as<decltype(controller_builder(cfg).build(profile)),
-                             decltype(plain)>);
-  static_assert(std::same_as<decltype(controller_builder(cfg).build(
-                                 ProfileFeedforward<double>{}, profile)),
-                             decltype(with_ff)>);
+  static_assert(
+      std::same_as<
+          decltype(controller_builder(cfg).with_profiler(profile).build()),
+          decltype(plain)>);
+  static_assert(
+      std::same_as<decltype(controller_builder(cfg)
+                                .with_feedforward(ProfileFeedforward<double>{})
+                                .with_profiler(profile)
+                                .build()),
+                   decltype(with_ff)>);
 
   plain.reset(2.0, 1.0);
   EXPECT_DOUBLE_EQ(plain.profiler().reference().position, 1.0);
@@ -545,7 +561,9 @@ struct CustomFF {
 TEST(Controller, CustomProfilerReferenceAndTypedReset) {
   auto c = controller_builder<double>()
                .with_pid({.kp = 2.0})
-               .build(CustomFF{}, CustomProfiler{});
+               .with_feedforward(CustomFF{})
+               .with_profiler(CustomProfiler{})
+               .build();
   static_assert(std::same_as<decltype(c)::reference_type, CustomReference>);
   c.reset(1.0, 0.5, 0.0, 0.25);
   EXPECT_EQ(c.feedforward().initial.position, 0.5);
@@ -558,9 +576,87 @@ TEST(Controller, CustomProfilerReferenceAndTypedReset) {
   EXPECT_EQ(c.profiler().steps, 2);
 }
 
+// A named builder preserves selected component types regardless of order.
+TEST(Controller, NamedBuilderCompositionOrderAndReusableLvalue) {
+  constexpr auto aw = AntiWindup::partial_integration;
+  const auto profile_first = controller_builder<double>()
+                                 .with_profiler(CustomProfiler{})
+                                 .with_feedforward(CustomFF{})
+                                 .with_anti_windup<aw>()
+                                 .with_output_rate({2, 3})
+                                 .with_pid({.kp = 2})
+                                 .with_output_bounds({-3, 3});
+  const auto ff_first = controller_builder<double>()
+                            .with_feedforward(CustomFF{})
+                            .with_pid({.kp = 2})
+                            .with_output_bounds({-3, 3})
+                            .with_output_rate({2, 3})
+                            .with_anti_windup<aw>()
+                            .with_profiler(CustomProfiler{});
+  static_assert(std::same_as<decltype(profile_first.build()),
+                             decltype(ff_first.build())>);
+  static_assert(
+      std::same_as<
+          decltype(profile_first.build()),
+          Controller<double, aw, OutputRate::slew, CustomFF, CustomProfiler>>);
+  auto first = profile_first.build();
+  auto second = ff_first.build();
+  auto independent = profile_first.with_pid({.kp = 4}).build();
+  EXPECT_EQ(first.config().pid.kp, 2);
+  EXPECT_EQ(independent.config().pid.kp, 4);
+  first.reset(1, 0.5);
+  second.reset(1, 0.5);
+  for (int i = 0; i < 8; ++i) {
+    EXPECT_EQ(first.update(0.5, 0.25), second.update(0.5, 0.25));
+  }
+  EXPECT_EQ(first.profiler().steps, 8);
+  EXPECT_EQ(profile_first.build().profiler().steps, 0);
+}
+
+struct MoveOnlyProfiler : CustomProfiler {
+  explicit MoveOnlyProfiler(double position) noexcept {
+    ref.position = position;
+  }
+  MoveOnlyProfiler(MoveOnlyProfiler&&) noexcept = default;
+  MoveOnlyProfiler(const MoveOnlyProfiler&) = delete;
+};
+
+struct MoveOnlyProfileFF {
+  explicit MoveOnlyProfileFF(double gain) noexcept : gain(gain) {}
+  MoveOnlyProfileFF(MoveOnlyProfileFF&&) noexcept = default;
+  MoveOnlyProfileFF(const MoveOnlyProfileFF&) = delete;
+  auto operator()(const CustomReference& ref, double) noexcept -> double {
+    return gain * ref.effort;
+  }
+  double gain;
+};
+
+template <class B>
+concept CanBuildFromLvalue = requires(B& b) { b.build(); };
+
+TEST(Controller, NamedBuilderOwnsMoveOnlyComponents) {
+  auto b = controller_builder<double>()
+               .with_feedforward(MoveOnlyProfileFF{2})
+               .with_profiler(MoveOnlyProfiler{0.5})
+               .with_anti_windup<AntiWindup::partial_integration>()
+               .with_output_rate({10, 10})
+               .with_pid({.kp = 1})
+               .with_output_bounds({-10, 10});
+  static_assert(!CanBuildFromLvalue<decltype(b)>);
+  ASSERT_TRUE(b.validate());
+  auto c = std::move(b).build();
+  EXPECT_EQ(c.profiler().reference().position, 0.5);
+  c.reset(1, 0.5);
+  EXPECT_EQ(c.update(0.5, 1), 6.5);
+}
+
 template <class F, class P>
-concept CanBuildProfiled =
-    requires(F f, P p) { controller_builder<double>().build(f, p); };
+concept CanBuildProfiled = requires(F f, P p) {
+  controller_builder<double>()
+      .with_feedforward(std::move(f))
+      .with_profiler(std::move(p))
+      .build();
+};
 
 static_assert(!CanBuildFeedforward<ThrowingReset>);
 static_assert(!CanBuildProfiled<ThrowingReferenceReset,
@@ -590,21 +686,29 @@ void CheckProfileComposition() {
   pidstack::ProfileReference<T> manual_ref{};
   auto manual = [&] {
     if constexpr (HasFF) {
-      return controller_builder(config).template build<Aw>(
-          [&manual_ref](T, T) noexcept {
+      return controller_builder(config)
+          .template with_anti_windup<Aw>()
+          .with_feedforward([&manual_ref](T, T) noexcept {
             return T(0.5) * manual_ref.velocity +
                    T(0.125) * manual_ref.acceleration;
-          });
+          })
+          .build();
     } else {
-      return controller_builder(config).template build<Aw>();
+      return controller_builder(config).template with_anti_windup<Aw>().build();
     }
   }();
   auto integrated = [&] {
     if constexpr (HasFF) {
-      return controller_builder(config).template build<Aw>(
-          ProfileFeedforward<T>{}, profile);
+      return controller_builder(config)
+          .template with_anti_windup<Aw>()
+          .with_profiler(profile)
+          .with_feedforward(ProfileFeedforward<T>{})
+          .build();
     } else {
-      return controller_builder(config).template build<Aw>(profile);
+      return controller_builder(config)
+          .template with_anti_windup<Aw>()
+          .with_profiler(profile)
+          .build();
     }
   }();
   auto external_profile = profile;

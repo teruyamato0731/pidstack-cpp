@@ -59,8 +59,28 @@ and individual pages above for required inputs and state-retention rules.
 `AntiWindup::none` is the default; select
 `AntiWindup::partial_integration` at compile time. Controller's
 `OutputRate::none` and `OutputRate::slew` select final output rate limiting.
-Controller also exposes `controller_builder`, with optional
-`feedforward()` and `profiler()` accessors when those components are present.
+The named `controller_builder<T>()` or `controller_builder(config)` supports
+the following fluent selections (qualifiers and constraints omitted):
+
+```cpp
+auto with_pid(PidConfig<T> pid)
+    -> ControllerBuilder<T, Rate, Aw, FF, Profiler>;
+auto with_output_bounds(Range<T> bounds)
+    -> ControllerBuilder<T, Rate, Aw, FF, Profiler>;
+auto with_output_rate(RateLimiterConfig<T> rate)
+    -> ControllerBuilder<T, OutputRate::slew, Aw, FF, Profiler>;
+template <AntiWindup Next>
+auto with_anti_windup() -> ControllerBuilder<T, Rate, Next, FF, Profiler>;
+template <class F>
+auto with_feedforward(F ff) -> ControllerBuilder<T, Rate, Aw, F, Profiler>;
+template <class P>
+auto with_profiler(P profiler) -> ControllerBuilder<T, Rate, Aw, FF, P>;
+auto validate() const -> bool;
+auto build() -> Controller<T, Aw, Rate, FF, Profiler>;
+```
+
+The resulting Controller exposes optional `feedforward()` and `profiler()`
+accessors when those components are present.
 The controller exposes `reference_type` as `T` without profiling and the
 profiler's reference type otherwise. FF is invoked as `ff(reference, dt)`.
 See the [Controller guide](controller.md) for deduction, ownership and hook
