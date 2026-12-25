@@ -16,8 +16,8 @@ The task builds eight concrete Controller combinations: no optional
 components, output slew, scalar feedforward, both, reference profiler,
 slew + profiler, profiled feedforward, and all three. Each uses Partial
 Integration and the same numeric PID and amplitude configuration. Scalar
-feedforward stores one coefficient; profiled feedforward additionally
-stores two reference derivatives and uses two coefficients. Their sizes
+feedforward stores one coefficient; current profiled feedforward stores two
+coefficients and consumes the reference derivatives directly. Their sizes
 therefore reflect the chosen callable as well as Controller itself.
 For each, it compiles float and double, at `-Os` and `-O2`, for Cortex-M0+
 software floating-point and Cortex-M4F single-precision hard float, with
@@ -38,7 +38,11 @@ execution time. Compiler runtime helpers and hardware/software floating
 point can differ between targets. Measure the actual firmware and control
 loop when timing and memory budgets matter.
 
-## Initial ARM measurement
+## Initial ARM measurement (v0.1.0 API)
+
+These historical measurements used the previous FF hook API, in which the
+profiled callable also stored two reference derivatives. They do not
+represent the current typed-reference probe.
 
 [CI run 51536846722](https://github.com/teruyamato0731/pidstack-cpp/actions/runs/51536846722),
 Ubuntu 26.04, ARM GCC 14.2.1 (package `15:14.2.rel1-1`),

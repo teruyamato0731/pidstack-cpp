@@ -414,22 +414,21 @@ TEST(Controller, IntegratedFeedforwardMatchesTotalCommandOracle) {
 template <std::floating_point T>
 struct ProfileFeedforward {
   pidstack::ProfileReference<T> ref{};
-  int references{};
   int calls{};
   int resets{};
   T target{};
   T period{};
 
-  void reset() noexcept { ++resets; }
-
-  void set_reference(const pidstack::ProfileReference<T>& value) noexcept {
+  void reset(const pidstack::ProfileReference<T>& value) noexcept {
+    ++resets;
     ref = value;
-    ++references;
   }
 
-  auto operator()(T r, T dt) noexcept -> T {
+  auto operator()(const pidstack::ProfileReference<T>& value, T dt) noexcept
+      -> T {
     ++calls;
-    target = r;
+    ref = value;
+    target = value.position;
     period = dt;
     return T(0.5) * ref.velocity + T(0.125) * ref.acceleration;
   }
@@ -465,23 +464,25 @@ TEST(Controller, DeducesProfilerAndSupportsArbitraryFeedforward) {
   EXPECT_DOUBLE_EQ(with_ff.profiler().reference().velocity, 0.5);
   EXPECT_DOUBLE_EQ(with_ff.feedforward().ref.velocity, 0.5);
   EXPECT_EQ(with_ff.feedforward().resets, 1);
-  EXPECT_EQ(with_ff.feedforward().references, 1);
   EXPECT_EQ(with_ff.feedforward().calls, 0);
   with_ff.update(1.0, std::chrono::milliseconds{250});
   EXPECT_DOUBLE_EQ(with_ff.feedforward().target,
                    with_ff.profiler().reference().position);
   EXPECT_DOUBLE_EQ(with_ff.feedforward().period, 0.25);
-  EXPECT_EQ(with_ff.feedforward().references, 2);
   EXPECT_EQ(with_ff.feedforward().calls, 1);
   with_ff.reset(1.0, 1.0);
   EXPECT_EQ(with_ff.feedforward().resets, 2);
   EXPECT_DOUBLE_EQ(with_ff.feedforward().ref.velocity, 0.0);
 
-  // A callable without optional hooks still sees the generated scalar.
-  Controller scalar_ff{ControllerConfig<double>{}, VelocityFeedforward,
-                       profile};
-  scalar_ff.reset(2.0, 0.0);
-  EXPECT_DOUBLE_EQ(scalar_ff.update(0.0, 0.5), 0.0625);
+  // A by-value callable can consume the complete generated reference.
+  auto position_ff = [](pidstack::ProfileReference<double> ref,
+                        double dt) noexcept { return ref.position * dt; };
+  Controller value_ff{ControllerConfig<double>{}, position_ff, profile};
+  value_ff.reset(2.0, 0.0);
+  EXPECT_DOUBLE_EQ(value_ff.update(0.0, 0.5), 0.0625);
+  static_assert(std::same_as<decltype(value_ff)::reference_type,
+                             pidstack::ProfileReference<double>>);
+  static_assert(std::same_as<Controller<double>::reference_type, double>);
 }
 
 struct ThrowingReset {
@@ -489,20 +490,88 @@ struct ThrowingReset {
   void reset() {}
 };
 
-struct ThrowingReference {
-  auto operator()(double, double) noexcept -> double { return 0; }
-  void set_reference(const pidstack::ProfileReference<double>&) {}
+struct ThrowingReferenceReset {
+  auto operator()(const pidstack::ProfileReference<double>&, double) noexcept
+      -> double {
+    return 0;
+  }
+  void reset(const pidstack::ProfileReference<double>&) {}
+  void reset() noexcept {}
 };
+
+struct CustomReference {
+  double position;
+  double effort;
+};
+
+struct CustomProfiler {
+  using reference_type = CustomReference;
+  CustomReference ref{};
+  int steps{};
+  auto update(double goal, double) noexcept -> reference_type {
+    ++steps;
+    ref = {goal, 3.0};
+    return ref;
+  }
+  auto reference() const noexcept -> reference_type { return ref; }
+  void reset(double position, double velocity) noexcept {
+    ref = {position, velocity};
+    steps = 0;
+  }
+};
+
+struct BorrowedProfiler {
+  using reference_type = CustomReference&;
+  CustomReference ref{};
+  auto update(double, double) noexcept -> reference_type { return ref; }
+  auto reference() const noexcept -> reference_type;
+  void reset(double, double) noexcept {}
+};
+
+struct CustomFF {
+  CustomReference initial{};
+  int reset_calls{};
+  int fallback_calls{};
+  auto operator()(const CustomReference& r, double) noexcept -> double {
+    return r.effort;
+  }
+  void reset(const CustomReference& r) noexcept {
+    initial = r;
+    ++reset_calls;
+  }
+  void reset() noexcept { ++fallback_calls; }
+};
+
+TEST(Controller, CustomProfilerReferenceAndTypedReset) {
+  auto c = controller_builder<double>()
+               .with_pid({.kp = 2.0})
+               .build(CustomFF{}, CustomProfiler{});
+  static_assert(std::same_as<decltype(c)::reference_type, CustomReference>);
+  c.reset(1.0, 0.5, 0.0, 0.25);
+  EXPECT_EQ(c.feedforward().initial.position, 0.5);
+  EXPECT_EQ(c.feedforward().initial.effort, 0.25);
+  EXPECT_EQ(c.feedforward().reset_calls, 1);
+  EXPECT_EQ(c.feedforward().fallback_calls, 0);
+  EXPECT_EQ(c.update(0.5, 0.1), 4.0);
+  EXPECT_EQ(c.profiler().steps, 1);
+  EXPECT_EQ(c.update(0.5, 0.1), 4.0);
+  EXPECT_EQ(c.profiler().steps, 2);
+}
 
 template <class F, class P>
 concept CanBuildProfiled =
     requires(F f, P p) { controller_builder<double>().build(f, p); };
 
 static_assert(!CanBuildFeedforward<ThrowingReset>);
-static_assert(!CanBuildProfiled<ThrowingReference,
+static_assert(!CanBuildProfiled<ThrowingReferenceReset,
                                 pidstack::TrapezoidalProfiler<double>>);
 static_assert(!CanBuildProfiled<ProfileFeedforward<double>,
                                 pidstack::TrapezoidalProfiler<float>>);
+static_assert(!CanBuildProfiled<decltype(&VelocityFeedforward),
+                                pidstack::TrapezoidalProfiler<double>>);
+static_assert(!CanBuildFeedforward<ProfileFeedforward<double>>);
+static_assert(CanBuildProfiled<CustomFF, CustomProfiler>);
+static_assert(!CanBuildProfiled<CustomFF, BorrowedProfiler>);
 
 template <std::floating_point T, AntiWindup Aw, OutputRate Rate, bool HasFF>
 void CheckProfileComposition() {
@@ -518,10 +587,14 @@ void CheckProfileComposition() {
                                            .tau_d = T(0.25)},
                                    .output_bounds = {T(-1), T(1.5)}};
   if constexpr (Rate == OutputRate::slew) config.output_rate = {T(2), T(3)};
+  pidstack::ProfileReference<T> manual_ref{};
   auto manual = [&] {
     if constexpr (HasFF) {
       return controller_builder(config).template build<Aw>(
-          ProfileFeedforward<T>{});
+          [&manual_ref](T, T) noexcept {
+            return T(0.5) * manual_ref.velocity +
+                   T(0.125) * manual_ref.acceleration;
+          });
     } else {
       return controller_builder(config).template build<Aw>();
     }
@@ -540,15 +613,14 @@ void CheckProfileComposition() {
   external_profile.reset(initial_position, initial_velocity);
   manual.reset(initial_position, initial_position);
   integrated.reset(T(1), initial_position, T{}, initial_velocity);
-  if constexpr (HasFF)
-    manual.feedforward().set_reference(external_profile.reference());
+  if constexpr (HasFF) manual_ref = external_profile.reference();
   for (int k = 0; k < 512; ++k) {
     const T goal = T((k / 13 * 17 % 33) - 16) / T(8);
     const T measurement = T((k * 7 % 25) - 12) / T(8);
     const T dt = T(1 + k % 4) / T(16);
     const auto ref = external_profile.update(goal, dt);
     manual.set_target(ref.position);
-    if constexpr (HasFF) manual.feedforward().set_reference(ref);
+    if constexpr (HasFF) manual_ref = ref;
     integrated.set_target(goal);
     EXPECT_EQ(integrated.update(measurement, dt),
               manual.update(measurement, dt))
@@ -559,7 +631,6 @@ void CheckProfileComposition() {
     EXPECT_EQ(observed.acceleration, ref.acceleration);
     if constexpr (HasFF) {
       EXPECT_EQ(integrated.feedforward().calls, k + 1);
-      EXPECT_EQ(integrated.feedforward().references, k + 2);
       EXPECT_EQ(integrated.feedforward().target, ref.position);
       EXPECT_EQ(integrated.feedforward().period, dt);
       EXPECT_EQ(integrated.feedforward().ref.acceleration, ref.acceleration);

@@ -203,20 +203,21 @@ Controller owns its optional profiler and feedforward callable by value.
 Each update performs the following in order:
 
 1. Use the held target directly, or advance the profiler once to generate a
-   reference and pass it to an available `set_reference(ref)` hook.
+   reference.
 2. Determine the effective output interval, and if configured evaluate the
-   feedforward callable once using reference position and sampling period
-   (seconds).
+   feedforward callable once using the full generated reference (or the held
+   scalar target when unprofiled) and sampling period (seconds). PID uses
+   the reference position.
 3. Calculate the PID command with the effective output bounds and
    feedforward. Adopt the returned command as the next slew origin if
    enabled.
 
 `set_target` changes only the goal. It does not reset the histories.
 `reset` clears the PID integral and derivative, seeds previous samples and
-the slew origin when present, calls an available feedforward reset hook,
-and with profiling seeds the reference from the measurement and specified
-initial velocity (zero by default). The initial profile reference is also
-passed to an available feedforward reference hook.
+the slew origin when present, and with profiling seeds the reference from
+the measurement and specified initial velocity (zero by default). The
+optional feedforward reset hook receives the initial reference if it accepts
+one; otherwise the no-argument hook is called when available.
 
 `configure` changes numeric PID and output settings, not the optional
 component types or feedforward/profiler state. A successful PID

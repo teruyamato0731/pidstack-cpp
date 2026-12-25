@@ -72,9 +72,9 @@ valid settings and representable arithmetic, as for the standalone PID.
 
 Supply a callable when constructing a controller. The controller owns the
 callable by value, and its concrete type is deduced from the argument. It
-invokes the callable exactly once per update as `ff(target, dt)`, with the
-scalar PID reference (the held target without a profiler) and the period in
-seconds (also when using chrono).
+invokes the callable exactly once per update as `ff(reference, dt)`, with the
+held scalar target without a profiler, or the profiler-generated reference
+with one. The period is in seconds (also when using chrono).
 It accepts a functor, lambda, or function pointer whose invocation and
 conversion to the controller's scalar type are non-throwing. The callable
 must be nothrow move-constructible and destructible; it need not be default
@@ -103,9 +103,10 @@ To select anti-windup, use
 The mutable and const `feedforward()` overloads expose the owned callable.
 This enables explicit changes to coefficients and state without type
 erasure or library-managed allocation. Numeric `config()` and `configure()` do not include or change the callable.
-If it provides `void reset() noexcept`, Controller calls it on reset;
-otherwise the callable's state is untouched. A callable reset hook must be
-non-throwing and return void. There is no required reset method or runtime
+If it provides `void reset(const reference_type&) noexcept`, Controller calls
+it with the initial reference on reset; otherwise it calls an available
+`void reset() noexcept`. If neither is available, the callable's state is
+untouched. The selected hook must be non-throwing and return void. There is no required reset method or runtime
 callable replacement across different concrete types.
 
 Amplitude and slew constrain the **total** PID + FF output. The shared PID kernel includes FF in its Partial Integration decision
@@ -121,8 +122,8 @@ PID-only update path are unchanged, with no FF computation or allocation.
 
 Pass a configured [TrapezoidalProfiler](trapezoidal_profiler.md) as an owned
 component, with or without feedforward. The target holds the terminal goal;
-every update advances the profiler once and passes its position reference
-to PID and FF.
+every update advances the profiler exactly once. PID receives the scalar
+position, while FF receives the complete reference.
 
 ```cpp
 #include <pidstack/pidstack.hpp>
@@ -130,13 +131,9 @@ to PID and FF.
 using namespace pidstack;
 
 struct MotionFF {
-    double v{}, a{};
-    void set_reference(const ProfileReference<double>& ref) noexcept {
-        v = ref.velocity;
-        a = ref.acceleration;
-    }
-    auto operator()(double /*position*/, double /*dt*/) const noexcept -> double {
-        return 0.5 * v + 0.125 * a;
+    auto operator()(const ProfileReference<double>& ref,
+                    double /*dt*/) const noexcept -> double {
+        return 0.5 * ref.velocity + 0.125 * ref.acceleration;
     }
 };
 
@@ -162,17 +159,28 @@ A custom profiler must be a nothrow move-constructible and destructible
 object exposing a `reference_type` with a scalar `position` of type `T`,
 `update(T goal, T dt) noexcept` and const `reference() noexcept` returning
 that type by value, and `void reset(T position, T velocity) noexcept`.
-If the owned FF accepts `set_reference(const reference_type&)`, the hook
-must be non-throwing and return void. Controller calls it with the generated
-reference before invoking the existing scalar FF interface. Otherwise the
-FF receives only the generated scalar position and period.
+The Controller exposes its `reference_type`: `T` without a profiler or
+the profiler's `reference_type` with one. The reference type need not be
+`ProfileReference<T>`; only `position` is required by PID. FF must be callable
+with the generated reference (by const reference or by value if copying is
+non-throwing) and the period. Incompatible FF and profiler types are rejected
+at compile time.
+
+### Migrating from v0.1.0
+
+Profiled FF no longer receives a scalar position through its call operator
+and no longer uses a `set_reference(ref)` hook. Combine both operations into a
+single `operator()(const reference_type& ref, T dt)`. Use `ref.position` if
+the previous FF needed only position. Move any initialization from the
+old hook into the optional typed `reset(ref)` hook. Scalar, unprofiled
+FF calls and no-argument reset hooks remain supported.
 
 With a profiler, `reset(goal, measurement, previous_output)` seeds the
 profile at the measurement with zero velocity and resets PID's reference
 history to that position; use the four-argument overload to supply a
 nonzero initial reference velocity. The velocity must satisfy the
-profiler's reset preconditions. FF reset is performed first, then the
-initial reference is supplied via its optional hook. Changing the target
+profiler's reset preconditions. The profile is seeded first, then PID and the optional FF reset hook
+receive the initial reference. Changing the target
 does not reset PID or FF. Without a profiler the scalar-target reset and
 update paths are unchanged (aside from the optional FF reset hook), and no
 profile policy state or computation is required.

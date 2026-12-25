@@ -24,16 +24,10 @@ struct ScalarFeedforward {
 struct MotionFeedforward {
   Real kv{0.5};
   Real ka{0.125};
-  Real velocity{};
-  Real acceleration{};
 
-  void set_reference(const ProfileReference<Real>& ref) noexcept {
-    velocity = ref.velocity;
-    acceleration = ref.acceleration;
-  }
-
-  auto operator()(Real /*target*/, Real /*dt*/) const noexcept -> Real {
-    return kv * velocity + ka * acceleration;
+  auto operator()(const ProfileReference<Real>& ref, Real /*dt*/) const noexcept
+      -> Real {
+    return kv * ref.velocity + ka * ref.acceleration;
   }
 };
 

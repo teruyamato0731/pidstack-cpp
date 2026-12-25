@@ -61,8 +61,8 @@ small steps may repeat the same representable sample.
 Pass the profiler to a Controller to let it generate a reference internally.
 The [profiled feedforward example](../examples/profiled_feedforward.cpp)
 demonstrates this approach. The Controller advances the profiler once per
-update and passes the generated reference to the optional
-`set_reference(ref)` hook before invoking the callable.
+update and passes the complete generated reference directly to the FF
+callable as `ff(ref, dt)` when enabled.
 
 ```cpp
 pidstack::Controller controller{
@@ -79,5 +79,5 @@ Use a user-defined feedforward to compute a term such as
 accounts for it together with PID in the final output limits and optional
 anti-windup. With an owned profiler, do not advance the profiler a second
 time. See [Controller](controller.md#optional-reference-profiling) for the
-optional reset and reference hooks. The standalone profiler can also be
+optional reset hooks and reference types. The standalone profiler can also be
 advanced explicitly when composing a different control architecture.
