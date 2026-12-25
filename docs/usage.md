@@ -55,8 +55,8 @@ elapsed time, either in scalar seconds or as a chrono duration.
 
 Pass a non-throwing callable at construction to compute feedforward, and
 optionally pass a configured profiler. The controller owns and advances
-these components. A profiler-aware callable can consume its reference
-through an optional `set_reference` hook. The controller clips the total
+these components. A profiler-aware callable directly receives the full generated reference
+as `ff(reference, dt)`; without a profiler it receives the scalar target. The controller clips the total
 PID plus feedforward command; partial integration considers the same
 effective limits.
 

@@ -44,6 +44,7 @@ auto update(T goal, T dt) -> ProfileReference<T>;
 auto reference() const -> ProfileReference<T>;
 
 // Controller<T, ...>
+// reference_type = T or Profiler::reference_type
 void set_target(T target);
 auto update(T measurement, T dt) -> T;
 ```
@@ -60,5 +61,7 @@ and individual pages above for required inputs and state-retention rules.
 `OutputRate::none` and `OutputRate::slew` select final output rate limiting.
 Controller also exposes `controller_builder`, with optional
 `feedforward()` and `profiler()` accessors when those components are present.
+The controller exposes `reference_type` as `T` without profiling and the
+profiler's reference type otherwise. FF is invoked as `ff(reference, dt)`.
 See the [Controller guide](controller.md) for deduction, ownership and hook
 constraints.

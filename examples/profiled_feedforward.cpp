@@ -6,16 +6,10 @@
 struct MotionFeedforward {
   double kv;
   double ka;
-  double velocity{};
-  double acceleration{};
 
-  void set_reference(pidstack::ProfileReference<double> ref) noexcept {
-    velocity = ref.velocity;
-    acceleration = ref.acceleration;
-  }
-
-  auto operator()(double /*target*/, double /*dt*/) const noexcept -> double {
-    return kv * velocity + ka * acceleration;
+  auto operator()(const pidstack::ProfileReference<double>& ref,
+                  double /*dt*/) const noexcept -> double {
+    return kv * ref.velocity + ka * ref.acceleration;
   }
 };
 
