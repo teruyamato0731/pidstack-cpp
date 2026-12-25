@@ -13,12 +13,13 @@ auto main() -> int {
   using namespace std::chrono_literals;
   using namespace pidstack;
 
-  auto controller =
-      controller_builder<double>()
-          .with_pid({.kp = 1.0, .ki = 0.5})
-          .with_output_bounds({-0.75, 0.75})
-          .with_output_rate({.rise_rate = 2.0, .fall_rate = 1.0})
-          .build<AntiWindup::partial_integration>(VelocityFeedforward{});
+  auto controller = controller_builder<double>()
+                        .with_pid({.kp = 1.0, .ki = 0.5})
+                        .with_output_bounds({-0.75, 0.75})
+                        .with_output_rate({.rise_rate = 2.0, .fall_rate = 1.0})
+                        .with_anti_windup<AntiWindup::partial_integration>()
+                        .with_feedforward(VelocityFeedforward{})
+                        .build();
   controller.reset(0.0, 0.0, 0.0);
   controller.set_target(1.0);
 

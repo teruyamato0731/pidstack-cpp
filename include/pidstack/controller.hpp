@@ -30,20 +30,23 @@ concept ResetHook =
             { f.reset() } noexcept -> std::same_as<void>;
           }));
 
+template <class C>
+concept OwnedComponent =
+    std::is_object_v<C> && std::is_nothrow_move_constructible_v<C> &&
+    std::is_nothrow_destructible_v<C>;
+
 template <class P, class T>
-concept ProfilerFor =
-    std::is_object_v<P> && std::is_nothrow_move_constructible_v<P> &&
-    std::is_nothrow_destructible_v<P> && requires(P& p, T x, T dt) {
-      typename P::reference_type;
-      { p.update(x, dt) } noexcept -> std::same_as<typename P::reference_type>;
-      {
-        std::as_const(p).reference()
-      } noexcept -> std::same_as<typename P::reference_type>;
-      { p.reset(x, x) } noexcept -> std::same_as<void>;
-      requires std::same_as<decltype(p.reference().position), T>;
-      requires std::is_object_v<typename P::reference_type>;
-      requires std::is_nothrow_destructible_v<typename P::reference_type>;
-    };
+concept ProfilerFor = OwnedComponent<P> && requires(P& p, T x, T dt) {
+  typename P::reference_type;
+  { p.update(x, dt) } noexcept -> std::same_as<typename P::reference_type>;
+  {
+    std::as_const(p).reference()
+  } noexcept -> std::same_as<typename P::reference_type>;
+  { p.reset(x, x) } noexcept -> std::same_as<void>;
+  requires std::same_as<decltype(p.reference().position), T>;
+  requires std::is_object_v<typename P::reference_type>;
+  requires std::is_nothrow_destructible_v<typename P::reference_type>;
+};
 
 template <class P, class T>
 struct ReferenceType {
@@ -60,8 +63,7 @@ using ReferenceTypeFor = typename ReferenceType<P, T>::type;
 
 template <class F, class T, class R = T>
 concept FeedforwardFor =
-    std::is_object_v<F> && std::is_nothrow_move_constructible_v<F> &&
-    std::is_nothrow_destructible_v<F> &&
+    OwnedComponent<F> &&
     std::is_nothrow_invocable_r_v<
         T, F&, std::conditional_t<std::same_as<R, T>, T, const R&>, T> &&
     ResetHook<F, R>;
@@ -73,6 +75,10 @@ template <class F, class P, class T>
 concept CompatibleComponents =
     OptionalProfilerFor<P, T> && (std::same_as<F, NoFeedforward> ||
                                   FeedforwardFor<F, T, ReferenceTypeFor<P, T>>);
+
+template <AntiWindup Aw>
+concept SupportedAntiWindup =
+    Aw == AntiWindup::none || Aw == AntiWindup::partial_integration;
 
 template <OutputRate Rate>
 concept SupportedOutputRate =
@@ -335,74 +341,148 @@ template <std::floating_point T, OutputRate Rate, class F, class P>
 Controller(ControllerConfig<T, Rate>, F, P)
     -> Controller<T, AntiWindup::none, Rate, F, P>;
 
-template <std::floating_point T, OutputRate Rate>
+template <std::floating_point T, OutputRate Rate,
+          AntiWindup Aw = AntiWindup::none,
+          class Feedforward = detail::NoFeedforward,
+          class Profiler = detail::NoProfiler>
 class ControllerBuilder {
+  static constexpr bool copyable =
+      std::is_nothrow_copy_constructible_v<Feedforward> &&
+      std::is_nothrow_copy_constructible_v<Profiler>;
+  static constexpr bool compatible =
+      detail::CompatibleComponents<Feedforward, Profiler, T>;
+
+  template <std::floating_point U, OutputRate R, AntiWindup A, class F, class P>
+  friend class ControllerBuilder;
+
  public:
   using config_type = ControllerConfig<T, Rate>;
 
   explicit constexpr ControllerBuilder(config_type config) noexcept
+    requires(std::same_as<Feedforward, detail::NoFeedforward> &&
+             std::same_as<Profiler, detail::NoProfiler>)
       : config_(config) {}
 
-  [[nodiscard]] constexpr auto with_pid(PidConfig<T> pid) const noexcept
+  [[nodiscard]] constexpr auto with_pid(PidConfig<T> pid) && noexcept
       -> ControllerBuilder {
-    auto next = config_;
-    next.pid = pid;
-    return ControllerBuilder{next};
+    config_.pid = pid;
+    return std::move(*this);
+  }
+
+  [[nodiscard]] constexpr auto with_pid(PidConfig<T> pid) const& noexcept
+      -> ControllerBuilder
+    requires(copyable)
+  {
+    return ControllerBuilder(*this).with_pid(pid);
+  }
+
+  [[nodiscard]] constexpr auto with_output_bounds(Range<T> bounds) && noexcept
+      -> ControllerBuilder {
+    config_.output_bounds = bounds;
+    return std::move(*this);
   }
 
   [[nodiscard]] constexpr auto with_output_bounds(
-      Range<T> bounds) const noexcept -> ControllerBuilder {
-    auto next = config_;
-    next.output_bounds = bounds;
-    return ControllerBuilder{next};
+      Range<T> bounds) const& noexcept -> ControllerBuilder
+    requires(copyable)
+  {
+    return ControllerBuilder(*this).with_output_bounds(bounds);
   }
 
   [[nodiscard]] constexpr auto with_output_rate(
-      RateLimiterConfig<T> rate) const noexcept {
-    return ControllerBuilder<T, OutputRate::slew>(
-        {config_.pid, config_.output_bounds, rate});
+      RateLimiterConfig<T> rate) && noexcept {
+    return ControllerBuilder<T, OutputRate::slew, Aw, Feedforward, Profiler>{
+        {config_.pid, config_.output_bounds, rate},
+        std::move(feedforward_),
+        std::move(profiler_)};
+  }
+
+  [[nodiscard]] constexpr auto with_output_rate(
+      RateLimiterConfig<T> rate) const& noexcept
+    requires(copyable)
+  {
+    return ControllerBuilder(*this).with_output_rate(rate);
+  }
+
+  template <AntiWindup Next>
+    requires detail::SupportedAntiWindup<Next>
+  [[nodiscard]] constexpr auto with_anti_windup() && noexcept {
+    return ControllerBuilder<T, Rate, Next, Feedforward, Profiler>{
+        config_, std::move(feedforward_), std::move(profiler_)};
+  }
+
+  template <AntiWindup Next>
+    requires detail::SupportedAntiWindup<Next> && copyable
+  [[nodiscard]] constexpr auto with_anti_windup() const& noexcept {
+    return ControllerBuilder(*this).template with_anti_windup<Next>();
+  }
+
+  // The reference type is determined by the final profiler selection.
+  // Check the complete FF/profiler contract at build(), not here.
+  template <class F>
+    requires detail::OwnedComponent<F>
+  [[nodiscard]] constexpr auto with_feedforward(F ff) && noexcept {
+    return ControllerBuilder<T, Rate, Aw, F, Profiler>{config_, std::move(ff),
+                                                       std::move(profiler_)};
+  }
+
+  template <class F>
+    requires detail::OwnedComponent<F> && copyable
+  [[nodiscard]] constexpr auto with_feedforward(F ff) const& noexcept {
+    return ControllerBuilder(*this).with_feedforward(std::move(ff));
+  }
+
+  template <class P>
+    requires detail::ProfilerFor<P, T>
+  [[nodiscard]] constexpr auto with_profiler(P profiler) && noexcept {
+    return ControllerBuilder<T, Rate, Aw, Feedforward, P>{
+        config_, std::move(feedforward_), std::move(profiler)};
+  }
+
+  template <class P>
+    requires detail::ProfilerFor<P, T> && copyable
+  [[nodiscard]] constexpr auto with_profiler(P profiler) const& noexcept {
+    return ControllerBuilder(*this).with_profiler(std::move(profiler));
   }
 
   [[nodiscard]] auto validate() const noexcept -> bool {
-    // Numerical validity does not depend on anti-windup selection.
-    return controller_type<AntiWindup::none>::validate(config_);
+    // Numeric validity is independent of optional FF and profiler types.
+    return Controller<T, Aw, Rate>::validate(config_);
   }
 
   // Precondition: validate() is true.
-  template <AntiWindup Aw = AntiWindup::none>
-  [[nodiscard]] constexpr auto build() const noexcept {
-    return controller_type<Aw>{config_};
+  [[nodiscard]] constexpr auto build() && noexcept
+    requires(compatible)
+  {
+    using C = Controller<T, Aw, Rate, Feedforward, Profiler>;
+    if constexpr (std::same_as<Feedforward, detail::NoFeedforward>) {
+      if constexpr (std::same_as<Profiler, detail::NoProfiler>)
+        return C{config_};
+      else
+        return C{config_, std::move(profiler_)};
+    } else if constexpr (std::same_as<Profiler, detail::NoProfiler>) {
+      return C{config_, std::move(feedforward_)};
+    } else {
+      return C{config_, std::move(feedforward_), std::move(profiler_)};
+    }
   }
 
-  template <AntiWindup Aw = AntiWindup::none, class Feedforward>
-    requires detail::FeedforwardFor<Feedforward, T>
-  [[nodiscard]] constexpr auto build(Feedforward ff) const noexcept {
-    return Controller<T, Aw, Rate, Feedforward>{config_, std::move(ff)};
-  }
-
-  template <AntiWindup Aw = AntiWindup::none, class Profiler>
-    requires(detail::ProfilerFor<Profiler, T> &&
-             !detail::FeedforwardFor<Profiler, T>)
-  [[nodiscard]] constexpr auto build(Profiler profiler) const noexcept {
-    return Controller<T, Aw, Rate, detail::NoFeedforward, Profiler>{
-        config_, std::move(profiler)};
-  }
-
-  template <AntiWindup Aw = AntiWindup::none, class Feedforward, class Profiler>
-    requires detail::ProfilerFor<Profiler, T> &&
-             detail::FeedforwardFor<Feedforward, T,
-                                    typename Profiler::reference_type>
-  [[nodiscard]] constexpr auto build(Feedforward ff,
-                                     Profiler profiler) const noexcept {
-    return Controller<T, Aw, Rate, Feedforward, Profiler>{
-        config_, std::move(ff), std::move(profiler)};
+  [[nodiscard]] constexpr auto build() const& noexcept
+    requires(compatible && copyable)
+  {
+    return ControllerBuilder(*this).build();
   }
 
  private:
-  template <AntiWindup Aw>
-  using controller_type = Controller<T, Aw, Rate>;
+  constexpr ControllerBuilder(config_type config, Feedforward&& ff,
+                              Profiler&& profiler) noexcept
+      : config_(config),
+        feedforward_(std::move(ff)),
+        profiler_(std::move(profiler)) {}
 
   config_type config_;
+  [[no_unique_address]] Feedforward feedforward_;
+  [[no_unique_address]] Profiler profiler_;
 };
 
 template <std::floating_point T>

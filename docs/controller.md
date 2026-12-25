@@ -22,7 +22,9 @@ constexpr ControllerConfig<double, OutputRate::slew> config{
     .output_rate = {.rise_rate = 2.0, .fall_rate = 3.0},
 };
 auto controller =
-    controller_builder(config).build<AntiWindup::partial_integration>();
+    controller_builder(config)
+        .with_anti_windup<AntiWindup::partial_integration>()
+        .build();
 controller.set_target(0.5);
 const auto output = controller.update(0.1, 0.01);
 ```
@@ -36,7 +38,7 @@ Controller basic{ControllerConfig<double>{.pid = {.kp = 2.0}}};
 Controller with_slew{config};  // Deduces double and OutputRate::slew.
 ```
 
-Use the builder's `build<AntiWindup::partial_integration>()` to select
+Use the builder's `with_anti_windup<AntiWindup::partial_integration>()` to select
 partial integration without repeating the output rate mode. The same
 configuration can also be built fluently:
 
@@ -45,7 +47,8 @@ auto controller = controller_builder<double>()
                       .with_pid({.kp = 2.0, .ki = 0.5})
                       .with_output_bounds({-1.0, 1.0})
                       .with_output_rate({.rise_rate = 2.0, .fall_rate = 3.0})
-                      .build<AntiWindup::partial_integration>();
+                      .with_anti_windup<AntiWindup::partial_integration>()
+                      .build();
 ```
 
 With no slew limit, `ControllerConfig<double>{.pid = {.kp = 2.0}}` is enough.
@@ -99,7 +102,7 @@ const auto u = controller.update(1.0, 0.01);
 ```
 
 To select anti-windup, use
-`controller_builder(config).build<AntiWindup::partial_integration>(VelocityFF{})`.
+`controller_builder(config).with_anti_windup<AntiWindup::partial_integration>().with_feedforward(VelocityFF{}).build()`.
 The mutable and const `feedforward()` overloads expose the owned callable.
 This enables explicit changes to coefficients and state without type
 erasure or library-managed allocation. Numeric `config()` and `configure()` do not include or change the callable.
@@ -148,8 +151,27 @@ controller.set_target(1.5);
 const auto output = controller.update(0.1, 0.01);
 ```
 
-Without FF use `Controller{config, profiler}`; with a builder use
-`build(profiler)` or `build(ff, profiler)`, or specify anti-windup as before.
+Without FF use `Controller{config, profiler}`, or select components explicitly
+with the named builder:
+
+```cpp
+auto controller = controller_builder<double>()
+                      .with_pid({.kp = 2.0})
+                      .with_profiler(TrapezoidalProfiler{
+                          TrapezoidalProfilerConfig<double>{1.0, 2.0}})
+                      .with_feedforward(MotionFF{})
+                      .with_anti_windup<AntiWindup::partial_integration>()
+                      .build();
+```
+
+Selections may be made in any order. The FF callable and profiler are owned
+by value, and their compatibility is checked at `build()` so a profiler-aware
+FF can be selected before or after the profiler. Numeric `validate()` checks
+only the configuration. Named methods and `build()` consume temporary
+builders, or copy a named builder when its components are nothrow copyable.
+For a named builder owning move-only components, use `std::move(builder)`
+to continue configuration or build. The final Controller type and update
+behavior are independent of selection order.
 The optional profiler has no configuration member in `ControllerConfig`.
 Use `controller.profiler()` to inspect its current reference or configure
 its limits; it is not necessary to advance it manually. Its validity and
@@ -167,6 +189,22 @@ non-throwing) and the period. Incompatible FF and profiler types are rejected
 at compile time.
 
 ### Migrating from v0.1.0
+
+Move optional component selections out of the final `build` call:
+
+```cpp
+// v0.1.0
+auto controller = controller_builder(config)
+                      .build<AntiWindup::partial_integration>(ff, profiler);
+
+// Named builder (v0.2 API)
+auto controller = controller_builder(config)
+                      .with_anti_windup<AntiWindup::partial_integration>()
+                      .with_feedforward(ff)
+                      .with_profiler(profiler)
+                      .build();
+```
+
 
 Profiled FF no longer receives a scalar position through its call operator
 and no longer uses a `set_reference(ref)` hook. Combine both operations into a

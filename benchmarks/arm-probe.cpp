@@ -51,16 +51,21 @@ constexpr auto make_controller() noexcept {
   constexpr TrapezoidalProfilerConfig<Real> limits{.max_velocity = 1,
                                                    .max_acceleration = 2};
   if constexpr (profile && ff)
-    return builder.template build<AntiWindup::partial_integration>(
-        MotionFeedforward{}, TrapezoidalProfiler{limits});
+    return builder.template with_anti_windup<AntiWindup::partial_integration>()
+        .with_feedforward(MotionFeedforward{})
+        .with_profiler(TrapezoidalProfiler{limits})
+        .build();
   else if constexpr (profile)
-    return builder.template build<AntiWindup::partial_integration>(
-        TrapezoidalProfiler{limits});
+    return builder.template with_anti_windup<AntiWindup::partial_integration>()
+        .with_profiler(TrapezoidalProfiler{limits})
+        .build();
   else if constexpr (ff)
-    return builder.template build<AntiWindup::partial_integration>(
-        ScalarFeedforward{});
+    return builder.template with_anti_windup<AntiWindup::partial_integration>()
+        .with_feedforward(ScalarFeedforward{})
+        .build();
   else
-    return builder.template build<AntiWindup::partial_integration>();
+    return builder.template with_anti_windup<AntiWindup::partial_integration>()
+        .build();
 }
 
 constexpr Range<Real> interval{-1, 1};

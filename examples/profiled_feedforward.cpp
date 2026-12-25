@@ -17,12 +17,14 @@ auto main() -> int {
   using namespace std::chrono_literals;
   using namespace pidstack;
 
-  Controller controller{
-      ControllerConfig<double>{.pid = {.kp = 2.0},
-                               .output_bounds = {-0.875, 0.875}},
-      MotionFeedforward{.kv = 0.5, .ka = 0.125},
-      TrapezoidalProfiler{TrapezoidalProfilerConfig{.max_velocity = 1.0,
-                                                    .max_acceleration = 2.0}}};
+  auto controller =
+      controller_builder<double>()
+          .with_pid({.kp = 2.0})
+          .with_output_bounds({-0.875, 0.875})
+          .with_profiler(TrapezoidalProfiler{TrapezoidalProfilerConfig{
+              .max_velocity = 1.0, .max_acceleration = 2.0}})
+          .with_feedforward(MotionFeedforward{.kv = 0.5, .ka = 0.125})
+          .build();
 
   controller.reset(0.0, 0.0);
 
