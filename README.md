@@ -38,7 +38,7 @@ include(FetchContent)
 FetchContent_Declare(
     pidstack
     GIT_REPOSITORY https://github.com/teruyamato0731/pidstack-cpp.git
-    GIT_TAG v0.1.0
+    GIT_TAG v0.2.0
 )
 FetchContent_MakeAvailable(pidstack)
 target_link_libraries(your_target PRIVATE pidstack::pidstack)
