@@ -62,7 +62,7 @@ Pass the version without `v` and the merged preparation PR number,
 for example (replace `PR_NUMBER` with the merged PR number):
 
 ```sh
-mise run release:prepare -- 0.1.0 PR_NUMBER
+mise run release:prepare -- 0.2.0 PR_NUMBER
 ```
 
 The task verifies that the PR was merged into main, its merge commit is
@@ -77,7 +77,7 @@ generated source archives are different from this archive.
 ## Publish
 
 ```sh
-mise run release:publish -- 0.1.0
+mise run release:publish -- 0.2.0
 ```
 
 The task rechecks the PR, version, commit, checksum, notes and archive
@@ -91,7 +91,7 @@ and the release page. If no release (including a draft) exists and
 the annotated local tag matches the prepared commit, resume with:
 
 ```sh
-mise run release:publish -- 0.1.0 --resume
+mise run release:publish -- 0.2.0 --resume
 ```
 
 The resume path checks the existing tag and never moves it or force
@@ -104,14 +104,14 @@ move it aside and rerun prepare. Do not edit the prepared artifacts.
 ## Verify published assets
 
 ```sh
-mise run release:verify -- 0.1.0
+mise run release:verify -- 0.2.0
 ```
 
 This independently downloads the published archive and SHA256SUMS,
 compares the actual checksum and URL with the published notes, and
 builds and runs a fresh FetchContent consumer with the verified URL_HASH.
-It uses `tests/consumer/main.cpp` from the release tag, checking the a standalone Controller update
-against its expected output. The temporary directory is printed and retained for inspection; remove it when no longer needed. Use a normal
+It uses `tests/consumer/main.cpp` from the release tag, checking standalone and profiled Controller updates
+against their expected outputs. The temporary directory is printed and retained for inspection; remove it when no longer needed. Use a normal
 compiler environment without CMake toolchain/source overrides.
 
 Success is reported only after the consumer exits with status zero.

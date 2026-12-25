@@ -39,7 +39,7 @@ include(FetchContent)
 FetchContent_Declare(
     pidstack
     GIT_REPOSITORY https://github.com/teruyamato0731/pidstack-cpp.git
-    GIT_TAG v0.1.0
+    GIT_TAG v0.2.0
 )
 FetchContent_MakeAvailable(pidstack)
 target_link_libraries(your_target PRIVATE pidstack::pidstack)
@@ -56,7 +56,7 @@ and `SHA256SUMS` from the release, verify and extract them:
 
 ```sh
 sha256sum -c SHA256SUMS
-tar -xzf pidstack-cpp-0.1.0.tar.gz
+tar -xzf pidstack-cpp-0.2.0.tar.gz
 ```
 
 Use the extracted directory with `add_subdirectory`, install it with
@@ -86,7 +86,7 @@ No compilation is required. The installation contains public headers,
 CMake package files and the license. In the consuming CMake project:
 
 ```cmake
-find_package(pidstack 0.1 CONFIG REQUIRED)
+find_package(pidstack 0.2 CONFIG REQUIRED)
 target_link_libraries(your_target PRIVATE pidstack::pidstack)
 ```
 
