@@ -25,7 +25,13 @@ auto main() -> int {
 
   constexpr auto dt = 250ms;
   // Slew and amplitude limits constrain the total PID + feedforward.
-  if (controller.update(0.0, dt) != 0.5) return 1;
+  const auto terms = controller.update_with_terms(0.0, dt);
+  if (terms.proportional != 1.0 || terms.integral != 0.0 ||
+      terms.derivative != 0.0 || terms.feedforward != 0.5 ||
+      terms.unclamped_output != 1.5 || terms.output != 0.5 ||
+      terms.effective_bounds.lower != -0.25 ||
+      terms.effective_bounds.upper != 0.5)
+    return 1;
   if (controller.update(0.0, dt) != 0.75) return 1;
   controller.feedforward().gain = 0.25;
   controller.set_target(0.0);

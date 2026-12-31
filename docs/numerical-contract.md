@@ -138,6 +138,28 @@ feedforward directly instead of shifting the output interval.
 External limiting or actuator dynamics are outside the anti-windup
 contract. Use the returned command as the intended actuator input.
 
+## Control terms
+
+`Pid` and `Controller` also provide `update_with_terms(...)` with the
+same arguments, preconditions and state transition as `update(...)`.
+Use one or the other for a sample, not both. The result is a value of
+`ControlTerms<T>`, a copy of the contributions from that completed step:
+
+| Member | Meaning |
+| --- | --- |
+| `proportional`, `integral`, `derivative` | Actual gain-applied terms; integral after anti-windup. |
+| `feedforward` | Optional raw FF contribution, disengaged for standalone PID or disabled FF; an enabled FF returning zero is engaged. |
+| `unclamped_output` | Total after integration, immediately before final clipping. |
+| `output` | Final command, adopted as the next slew origin if enabled. |
+| `effective_bounds` | The interval used for anti-windup and clipping, including amplitude priority over slew. |
+
+The total uses the implemented arithmetic order, `(P + D) + I`, adding
+FF only when enabled; reconstructing it from the displayed fields can
+differ slightly due to floating-point rounding or contraction. The raw
+terms are not independently clipped. Both update forms share one kernel
+and select the return type at compile time; the ordinary scalar path
+does not construct diagnostics, and no additional state is stored.
+
 ## Standalone processing components
 
 The first-order low-pass filter uses backward Euler:

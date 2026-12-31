@@ -4,6 +4,8 @@
 #include <chrono>
 #include <cmath>
 #include <concepts>
+#include <optional>
+#include <type_traits>
 
 #include "differentiator.hpp"
 #include "range.hpp"
@@ -25,6 +27,24 @@ struct PidConfig {
   T gamma{1};
   T tau_d{};
 };
+
+// Contributions from one completed update. Integral includes anti-windup;
+// feedforward is disengaged if the controller has no FF component.
+template <std::floating_point T>
+struct ControlTerms {
+  T proportional{};
+  T integral{};
+  T derivative{};
+  std::optional<T> feedforward{};
+  T unclamped_output{};
+  T output{};
+  Range<T> effective_bounds{};
+};
+
+namespace detail {
+template <std::floating_point T, bool WithTerms>
+using UpdateResult = std::conditional_t<WithTerms, ControlTerms<T>, T>;
+}  // namespace detail
 
 template <std::floating_point T, AntiWindup Aw = AntiWindup::none>
   requires(Aw == AntiWindup::none || Aw == AntiWindup::partial_integration)
@@ -63,7 +83,7 @@ class Pid {
   // bounds, and representable arithmetic.
   auto update(T target, T measurement, T dt, Range<T> bounds = {}) noexcept
       -> T {
-    return update_impl<false>(target, measurement, dt, bounds, T{});
+    return update_impl<false, false>(target, measurement, dt, bounds, T{});
   }
 
   template <class Rep, class Period>
@@ -73,12 +93,27 @@ class Pid {
                   bounds);
   }
 
+  // Same state transition and preconditions as update(); returns the actual
+  // terms and adopted output from the step, rather than advancing twice.
+  auto update_with_terms(T target, T measurement, T dt,
+                         Range<T> bounds = {}) noexcept -> ControlTerms<T> {
+    return update_impl<false, true>(target, measurement, dt, bounds, T{});
+  }
+
+  template <class Rep, class Period>
+  auto update_with_terms(T target, T measurement,
+                         std::chrono::duration<Rep, Period> dt,
+                         Range<T> bounds = {}) noexcept -> ControlTerms<T> {
+    return update_with_terms(target, measurement,
+                             std::chrono::duration<T>(dt).count(), bounds);
+  }
+
  private:
   friend struct detail::PidAccess;
 
-  template <bool WithFeedforward>
+  template <bool WithFeedforward, bool WithTerms>
   auto update_impl(T target, T measurement, T dt, Range<T> bounds,
-                   T ff) noexcept -> T {
+                   T ff) noexcept -> detail::UpdateResult<T, WithTerms> {
     const auto total = [&](T feedback) noexcept {
       if constexpr (WithFeedforward)
         return feedback + ff;
@@ -110,7 +145,20 @@ class Pid {
       }
       integral_ += increment;
     }
-    return bounds.clamp(total(pd + integral_));
+    if constexpr (WithTerms) {
+      const T unclamped = total(pd + integral_);
+      std::optional<T> feedforward;
+      if constexpr (WithFeedforward) feedforward = ff;
+      return {.proportional = p,
+              .integral = integral_,
+              .derivative = kd == T{} ? T{} : kd * derivative_,
+              .feedforward = feedforward,
+              .unclamped_output = unclamped,
+              .output = bounds.clamp(unclamped),
+              .effective_bounds = bounds};
+    } else {
+      return bounds.clamp(total(pd + integral_));
+    }
   }
 
   config_type config_;
@@ -125,11 +173,12 @@ namespace detail {
 // Controller supplies the user-defined FF without exposing a scalar FF
 // argument in the public Pid API or duplicating the PID/AW kernel.
 struct PidAccess {
-  template <std::floating_point T, AntiWindup Aw>
+  template <bool WithTerms, std::floating_point T, AntiWindup Aw>
   static auto update_with_feedforward(Pid<T, Aw>& pid, T target, T measurement,
                                       T dt, Range<T> bounds, T ff) noexcept
-      -> T {
-    return pid.template update_impl<true>(target, measurement, dt, bounds, ff);
+      -> UpdateResult<T, WithTerms> {
+    return pid.template update_impl<true, WithTerms>(target, measurement, dt,
+                                                     bounds, ff);
   }
 };
 

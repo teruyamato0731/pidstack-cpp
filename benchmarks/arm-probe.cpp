@@ -80,9 +80,18 @@ extern "C" {
 constinit auto pidstack_probe_state = make_controller<PIDSTACK_PROBE_MODE>();
 
 // A link-only entry point, not a reset handler or bootable firmware.
+#ifdef PIDSTACK_PROBE_TERMS
+auto pidstack_probe_entry(Real target, Real measured, Real dt) noexcept
+    -> ControlTerms<Real> {
+  pidstack_probe_state.set_target(target);
+  return pidstack_probe_state.update_with_terms(
+      measured, std::chrono::duration<Real>(dt));
+}
+#else
 auto pidstack_probe_entry(Real target, Real measured, Real dt) noexcept
     -> Real {
   pidstack_probe_state.set_target(target);
   return pidstack_probe_state.update(measured, std::chrono::duration<Real>(dt));
 }
+#endif
 }

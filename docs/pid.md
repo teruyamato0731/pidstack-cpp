@@ -36,3 +36,7 @@ that converts to one. Construction requires a valid config; `configure`
 rejects invalid settings without changing configuration or state.
 `reset(target, measurement)` clears integral and derivative state and sets
 the previous samples. Default state is zero, with no special first update.
+
+For tuning and logging, call `update_with_terms` instead of `update` to
+obtain [ControlTerms](numerical-contract.md#control-terms), including the
+actual P/I/D contributions, pre-clipping total, adopted output and bounds.

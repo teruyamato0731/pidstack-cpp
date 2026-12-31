@@ -214,18 +214,25 @@ class Controller {
   // seconds and representable intermediate arithmetic. If present, FF must
   // produce a finite value and the total command must be representable.
   auto update(T measurement, T dt) noexcept -> T {
-    if constexpr (has_profiler) {
-      const auto ref = profiler_.update(target_, dt);
-      return update_reference(ref, measurement, dt);
-    } else {
-      return update_reference(target_, measurement, dt);
-    }
+    return update_impl<false>(measurement, dt);
   }
 
   template <class Rep, class Period>
   auto update(T measurement, std::chrono::duration<Rep, Period> dt) noexcept
       -> T {
     return update(measurement, std::chrono::duration<T>(dt).count());
+  }
+
+  // Same preconditions and state transition as update().
+  auto update_with_terms(T measurement, T dt) noexcept -> ControlTerms<T> {
+    return update_impl<true>(measurement, dt);
+  }
+
+  template <class Rep, class Period>
+  auto update_with_terms(T measurement,
+                         std::chrono::duration<Rep, Period> dt) noexcept
+      -> ControlTerms<T> {
+    return update_with_terms(measurement, std::chrono::duration<T>(dt).count());
   }
 
  private:
@@ -262,23 +269,41 @@ class Controller {
     if constexpr (has_output_slew) output_rate_.reset(previous_output);
   }
 
-  auto update_reference(const reference_type& ref, T measurement, T dt) noexcept
-      -> T {
-    if constexpr (has_output_slew) {
-      const auto effective =
-          output_bounds_.constrain(output_rate_.reachable(dt));
-      const T adopted = update_command(ref, measurement, dt, effective);
-      // The amplitude constraint may put the adopted output outside the
-      // reachable interval. Do not clamp it into that interval a second time.
-      output_rate_.reset(adopted);
-      return adopted;
+  template <bool WithTerms>
+  auto update_impl(T measurement, T dt) noexcept
+      -> detail::UpdateResult<T, WithTerms> {
+    if constexpr (has_profiler) {
+      const auto ref = profiler_.update(target_, dt);
+      return update_reference<WithTerms>(ref, measurement, dt);
     } else {
-      return update_command(ref, measurement, dt, output_bounds_);
+      return update_reference<WithTerms>(target_, measurement, dt);
     }
   }
 
+  template <bool WithTerms>
+  auto update_reference(const reference_type& ref, T measurement, T dt) noexcept
+      -> detail::UpdateResult<T, WithTerms> {
+    if constexpr (has_output_slew) {
+      const auto effective =
+          output_bounds_.constrain(output_rate_.reachable(dt));
+      const auto result =
+          update_command<WithTerms>(ref, measurement, dt, effective);
+      // The amplitude constraint may put the adopted output outside the
+      // reachable interval. Do not clamp it into that interval a second time.
+      if constexpr (WithTerms)
+        output_rate_.reset(result.output);
+      else
+        output_rate_.reset(result);
+      return result;
+    } else {
+      return update_command<WithTerms>(ref, measurement, dt, output_bounds_);
+    }
+  }
+
+  template <bool WithTerms>
   auto update_command(const reference_type& ref, T measurement, T dt,
-                      Range<T> effective) noexcept -> T {
+                      Range<T> effective) noexcept
+      -> detail::UpdateResult<T, WithTerms> {
     const T position = [&] {
       if constexpr (has_profiler)
         return ref.position;
@@ -292,8 +317,10 @@ class Controller {
         else
           return std::invoke(feedforward_, T{ref}, T{dt});
       }();
-      return detail::PidAccess::update_with_feedforward(
+      return detail::PidAccess::update_with_feedforward<WithTerms>(
           pid_, position, measurement, dt, effective, ff);
+    } else if constexpr (WithTerms) {
+      return pid_.update_with_terms(position, measurement, dt, effective);
     } else {
       return pid_.update(position, measurement, dt, effective);
     }

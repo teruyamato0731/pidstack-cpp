@@ -71,6 +71,18 @@ When rate limiting is absent, the last argument has no effect.
 Supply positive finite time in seconds or a chrono duration, finite samples,
 valid settings and representable arithmetic, as for the standalone PID.
 
+For tuning or telemetry, request actual control terms instead of only the
+command:
+
+```cpp
+const auto terms = controller.update_with_terms(0.1, 0.01);
+// Send terms.output to the actuator; log other terms if desired.
+```
+
+This advances the controller exactly once. See
+[Control terms](numerical-contract.md#control-terms) for how to interpret
+the integral, FF, unclamped output and effective bounds.
+
 ## User-defined feedforward
 
 Supply a callable when constructing a controller. The controller owns the

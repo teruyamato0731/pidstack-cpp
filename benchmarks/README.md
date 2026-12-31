@@ -19,6 +19,8 @@ Integration and the same numeric PID and amplitude configuration. Scalar
 feedforward stores one coefficient; current profiled feedforward stores two
 coefficients and consumes the reference derivatives directly. Their sizes
 therefore reflect the chosen callable as well as Controller itself.
+The additional `all_terms` case uses the same all-component state and
+returns the whole `ControlTerms` value instead of only the command.
 For each, it compiles float and double, at `-Os` and `-O2`, for Cortex-M0+
 software floating-point and Cortex-M4F single-precision hard float, with
 exceptions/RTTI disabled and no LTO.

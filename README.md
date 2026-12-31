@@ -24,6 +24,7 @@
 - Range, low-pass filter, differentiator and asymmetric rate limiter.
 - Analytic trapezoidal and triangular reference profiles.
 - Composable Controller with optional output slew, typed feedforward and reference profiling.
+- Optional actual P/I/D/FF contributions, pre-clipping output and effective bounds for tuning.
 
 ## Requirements
 
