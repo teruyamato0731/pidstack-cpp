@@ -14,6 +14,7 @@ headers linked below. All numeric component types are constrained by
 | `LowPassFilter<T>` | `LowPassFilterConfig<T>` | [low_pass_filter.hpp](../include/pidstack/low_pass_filter.hpp) | [LowPassFilter](components.md#lowpassfilter) |
 | `Differentiator<T>` | `DifferentiatorConfig<T>` | [differentiator.hpp](../include/pidstack/differentiator.hpp) | [Differentiator](components.md#differentiator) |
 | `RateLimiter<T>` | `RateLimiterConfig<T>` | [rate_limiter.hpp](../include/pidstack/rate_limiter.hpp) | [RateLimiter](components.md#ratelimiter) |
+| `ControlTerms<T>` | returned diagnostics | [pid.hpp](../include/pidstack/pid.hpp) | [Control terms](numerical-contract.md#control-terms) |
 | `Pid<T, Aw>` | `PidConfig<T>` | [pid.hpp](../include/pidstack/pid.hpp) | [PID](pid.md) |
 | `TrapezoidalProfiler<T>` | `TrapezoidalProfilerConfig<T>` | [trapezoidal_profiler.hpp](../include/pidstack/trapezoidal_profiler.hpp) | [Profiler](trapezoidal_profiler.md) |
 | `Controller<T, Aw, Rate, FF, Profiler>` | `ControllerConfig<T, Rate>` | [controller.hpp](../include/pidstack/controller.hpp) | [Controller](controller.md) |
@@ -38,6 +39,8 @@ auto update(T goal, T dt) -> T;
 
 // Pid<T, Aw>
 auto update(T target, T measurement, T dt, Range<T> bounds = {}) -> T;
+auto update_with_terms(T target, T measurement, T dt, Range<T> bounds = {})
+    -> ControlTerms<T>;
 
 // TrapezoidalProfiler<T>
 auto update(T goal, T dt) -> ProfileReference<T>;
@@ -47,6 +50,7 @@ auto reference() const -> ProfileReference<T>;
 // reference_type = T or Profiler::reference_type
 void set_target(T target);
 auto update(T measurement, T dt) -> T;
+auto update_with_terms(T measurement, T dt) -> ControlTerms<T>;
 ```
 
 ## Configuration and state

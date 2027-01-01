@@ -1,8 +1,11 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
+#include <bit>
 #include <chrono>
 #include <concepts>
+#include <cstddef>
 #include <limits>
 #include <type_traits>
 #include <utility>
@@ -325,6 +328,8 @@ void CheckFeedforwardComposition() {
                         .with_feedforward(Feedforward{})
                         .build();
   controller.reset();
+  auto diagnostic = controller;
+  using Bits = std::array<std::byte, sizeof(T)>;
 
   long double integral = 0;
   long double derivative = 0;
@@ -339,12 +344,19 @@ void CheckFeedforwardComposition() {
     const Range<T> amplitude =
         k % 17 == 0 ? Range<T>{T(0.125), T(0.125)} : Range<T>{T(-1), T(1.5)};
     T adopted;
+    pidstack::ControlTerms<T> terms;
     if constexpr (Integrated) {
       config.output_bounds = amplitude;
       ASSERT_TRUE(controller.configure(config));
       controller.feedforward().value = ff;
       controller.set_target(target);
       adopted = controller.update(measurement, dt);
+      ASSERT_TRUE(diagnostic.configure(config));
+      diagnostic.feedforward().value = ff;
+      diagnostic.set_target(target);
+      terms = diagnostic.update_with_terms(measurement, dt);
+      EXPECT_EQ(std::bit_cast<Bits>(terms.output),
+                std::bit_cast<Bits>(adopted));
     } else {
       const auto effective = amplitude.constrain(rate.reachable(dt));
       const Range<T> feedback{effective.lower - ff, effective.upper - ff};
@@ -387,6 +399,16 @@ void CheckFeedforwardComposition() {
     const long double tolerance = std::same_as<T, float> ? 2e-5L : 2e-12L;
     EXPECT_NEAR(static_cast<long double>(adopted), reference, tolerance)
         << "step " << k;
+    if constexpr (Integrated) {
+      EXPECT_NEAR(terms.proportional, 1.5L * (0.75L * r - y), tolerance);
+      EXPECT_NEAR(terms.derivative, 0.125L * derivative, tolerance);
+      EXPECT_NEAR(terms.integral, integral, tolerance);
+      ASSERT_TRUE(terms.feedforward.has_value());
+      EXPECT_EQ(*terms.feedforward, ff);
+      EXPECT_NEAR(terms.unclamped_output, pd + integral + ff, tolerance);
+      EXPECT_NEAR(terms.effective_bounds.lower, lo, tolerance);
+      EXPECT_NEAR(terms.effective_bounds.upper, hi, tolerance);
+    }
     // The reference adopts its own command, not the implementation output.
     previous = reference;
   }
@@ -711,12 +733,15 @@ void CheckProfileComposition() {
           .build();
     }
   }();
+  auto diagnostic = integrated;
+  using Bits = std::array<std::byte, sizeof(T)>;
   auto external_profile = profile;
   const T initial_position = T(0.5);
   const T initial_velocity = T(0.25);
   external_profile.reset(initial_position, initial_velocity);
   manual.reset(initial_position, initial_position);
   integrated.reset(T(1), initial_position, T{}, initial_velocity);
+  diagnostic.reset(T(1), initial_position, T{}, initial_velocity);
   if constexpr (HasFF) manual_ref = external_profile.reference();
   for (int k = 0; k < 512; ++k) {
     const T goal = T((k / 13 * 17 % 33) - 16) / T(8);
@@ -726,9 +751,20 @@ void CheckProfileComposition() {
     manual.set_target(ref.position);
     if constexpr (HasFF) manual_ref = ref;
     integrated.set_target(goal);
-    EXPECT_EQ(integrated.update(measurement, dt),
-              manual.update(measurement, dt))
-        << "step " << k;
+    const T output = integrated.update(measurement, dt);
+    EXPECT_EQ(output, manual.update(measurement, dt)) << "step " << k;
+    diagnostic.set_target(goal);
+    const auto terms = diagnostic.update_with_terms(measurement, dt);
+    EXPECT_EQ(std::bit_cast<Bits>(terms.output), std::bit_cast<Bits>(output));
+    EXPECT_EQ(diagnostic.profiler().reference().position, ref.position);
+    EXPECT_EQ(diagnostic.profiler().reference().velocity, ref.velocity);
+    EXPECT_EQ(diagnostic.profiler().reference().acceleration, ref.acceleration);
+    EXPECT_EQ(terms.feedforward.has_value(), HasFF);
+    if constexpr (HasFF) {
+      EXPECT_EQ(diagnostic.feedforward().calls, k + 1);
+      EXPECT_EQ(*terms.feedforward,
+                T(0.5) * ref.velocity + T(0.125) * ref.acceleration);
+    }
     const auto observed = integrated.profiler().reference();
     EXPECT_EQ(observed.position, ref.position);
     EXPECT_EQ(observed.velocity, ref.velocity);
@@ -755,6 +791,42 @@ TEST(Controller, IntegratedProfileMatchesExplicitComposition) {
   CheckProfileConfigurations<double, AntiWindup::none>();
   CheckProfileConfigurations<float, AntiWindup::partial_integration>();
   CheckProfileConfigurations<double, AntiWindup::partial_integration>();
+}
+
+TEST(Controller, TermsDistinguishAbsentAndZeroFeedforward) {
+  constexpr ControllerConfig<double> config{.pid = {.kp = 2}};
+  Controller plain{config};
+  Controller with_ff{config, StatefulFeedforward{.gain = 0}};
+  plain.set_target(1);
+  with_ff.set_target(1);
+  auto plain_terms = plain.update_with_terms(0, std::chrono::milliseconds{250});
+  auto ff_terms = with_ff.update_with_terms(0, 0.25);
+  static_assert(
+      std::same_as<decltype(plain_terms), pidstack::ControlTerms<double>>);
+  static_assert(noexcept(plain.update_with_terms(0, 0.25)));
+  EXPECT_FALSE(plain_terms.feedforward.has_value());
+  ASSERT_TRUE(ff_terms.feedforward.has_value());
+  EXPECT_DOUBLE_EQ(*ff_terms.feedforward, 0);
+  EXPECT_DOUBLE_EQ(ff_terms.output, plain_terms.output);
+  EXPECT_EQ(with_ff.feedforward().calls, 1);
+  EXPECT_DOUBLE_EQ(with_ff.feedforward().elapsed, 0.25);
+}
+
+TEST(Controller, TermsReportEffectiveBoundsAndAdoptedSlewOrigin) {
+  Controller<double, AntiWindup::partial_integration, OutputRate::slew> c(
+      {.pid = {.ki = 1}, .output_bounds = {-2, 2}, .output_rate = {1, 1}});
+  c.reset(0, 0, 10);  // Disjoint amplitude and reachable intervals.
+  const auto forced = c.update_with_terms(0, 1);
+  EXPECT_DOUBLE_EQ(forced.effective_bounds.lower, 2);
+  EXPECT_DOUBLE_EQ(forced.effective_bounds.upper, 2);
+  EXPECT_DOUBLE_EQ(forced.integral, 0);
+  EXPECT_DOUBLE_EQ(forced.unclamped_output, 0);
+  EXPECT_DOUBLE_EQ(forced.output, 2);
+  EXPECT_DOUBLE_EQ(c.update(0, 1), 1);  // Starts from the adopted output.
+  const auto next = c.update_with_terms(0, 1);
+  EXPECT_DOUBLE_EQ(next.effective_bounds.lower, 0);
+  EXPECT_DOUBLE_EQ(next.effective_bounds.upper, 2);
+  EXPECT_DOUBLE_EQ(next.output, 0);
 }
 
 }  // namespace

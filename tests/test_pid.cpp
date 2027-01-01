@@ -1,8 +1,12 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
+#include <bit>
 #include <chrono>
 #include <cmath>
+#include <concepts>
+#include <cstddef>
 #include <limits>
 #include <pidstack/pid.hpp>
 #include <random>
@@ -100,6 +104,12 @@ TYPED_TEST(PidTest, IndependentReferenceAtVariableTimeSteps) {
        .beta = T{0.5},
        .gamma = T{0.25},
        .tau_d = T{0.5}});
+  auto diagnostic = pid;
+  using Bits = std::array<std::byte, sizeof(T)>;
+  static_assert(std::same_as<decltype(diagnostic.update_with_terms(
+                                 T{}, T{}, std::chrono::seconds{1})),
+                             pidstack::ControlTerms<T>>);
+  static_assert(noexcept(diagnostic.update_with_terms(T{}, T{}, T{1})));
   std::mt19937 rng(531);
   long double integral = 0, derivative = 0, previous_r = 0, previous_y = 0;
   for (int i = 0; i < 10000; ++i) {
@@ -124,8 +134,52 @@ TYPED_TEST(PidTest, IndependentReferenceAtVariableTimeSteps) {
     const long double expected = std::clamp(pd + integral, low, high);
     const T actual = pid.update(static_cast<T>(r), static_cast<T>(y), dt,
                                 {static_cast<T>(low), static_cast<T>(high)});
+    const auto terms = diagnostic.update_with_terms(
+        static_cast<T>(r), static_cast<T>(y), dt,
+        {static_cast<T>(low), static_cast<T>(high)});
     SCOPED_TRACE(i);
-    EXPECT_NEAR(actual, expected, 256 * std::numeric_limits<T>::epsilon());
+    const auto tolerance = 256 * std::numeric_limits<T>::epsilon();
+    EXPECT_NEAR(actual, expected, tolerance);
+    EXPECT_EQ(std::bit_cast<Bits>(terms.output), std::bit_cast<Bits>(actual));
+    EXPECT_NEAR(terms.proportional, 0.75L * (0.5L * r - y), tolerance);
+    EXPECT_NEAR(terms.derivative, 0.25L * derivative, tolerance);
+    EXPECT_NEAR(terms.integral, integral, tolerance);
+    EXPECT_NEAR(terms.unclamped_output, pd + integral, tolerance);
+    EXPECT_FALSE(terms.feedforward.has_value());
+    EXPECT_EQ(terms.effective_bounds.lower, static_cast<T>(low));
+    EXPECT_EQ(terms.effective_bounds.upper, static_cast<T>(high));
   }
 }
+
+TYPED_TEST(PidTest, TermsReportPostIntegrationAndUnclampedOutput) {
+  using T = TypeParam;
+  using enum pidstack::AntiWindup;
+  pidstack::Pid<T, none> unrestricted({.kp = 1, .ki = 2, .kd = 3, .gamma = 0});
+  auto terms =
+      unrestricted.update_with_terms(2, 1, std::chrono::seconds{1}, {-1, 1});
+  EXPECT_EQ(terms.proportional, T{1});
+  EXPECT_EQ(terms.integral, T{2});
+  EXPECT_EQ(terms.derivative, T{-3});
+  EXPECT_EQ(terms.unclamped_output, T{0});
+  EXPECT_EQ(terms.output, T{0});
+  terms = unrestricted.update_with_terms(2, 1, T{1}, {-1, 1});
+  EXPECT_EQ(terms.integral, T{4});
+  EXPECT_EQ(terms.unclamped_output, T{5});
+  EXPECT_EQ(terms.output, T{1});
+  EXPECT_FALSE(terms.feedforward.has_value());
+  EXPECT_EQ(unrestricted.update(1, 1, T{1}), T{4});
+
+  pidstack::Pid<T, partial_integration> limited({.kp = 1, .ki = 2});
+  terms = limited.update_with_terms(1, 0, T{1}, {-2, 2});
+  EXPECT_EQ(terms.integral, T{1});
+  EXPECT_EQ(terms.unclamped_output, T{2});
+  EXPECT_EQ(terms.output, T{2});
+  ASSERT_TRUE(limited.configure({.ki = 0}));
+  terms = limited.update_with_terms(1, 0, T{1});
+  EXPECT_EQ(terms.integral, T{0});
+  EXPECT_EQ(terms.unclamped_output, T{0});
+  EXPECT_TRUE(std::isinf(terms.effective_bounds.lower));
+  EXPECT_TRUE(std::isinf(terms.effective_bounds.upper));
+}
+
 }  // namespace
